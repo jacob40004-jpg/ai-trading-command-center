@@ -1,0 +1,21 @@
+# Manually maintained economic events.
+#
+# FOMC decisions are fetched automatically from federalreserve.gov. BLS (CPI, PPI, NFP)
+# blocks automated access and BEA's (PCE) public ICS feed is stale, so those releases
+# must be entered here from the official schedules until a calendar data provider is added:
+#   CPI / PPI / Employment Situation: https://www.bls.gov/schedule/
+#   PCE (Personal Income and Outlays): https://www.bea.gov/news/schedule
+#
+# `covers` declares which event types this file is maintained for, through which date.
+# Only declare coverage you actually maintain: the risk engine WARNs (or FAILs, per
+# policy) when a blackout event type has no covering source.
+#
+# Times are US/Eastern unless an explicit offset is given.
+covers: []
+#  - event_type: cpi
+#    through: 2026-12-31
+events: []
+#  - event_type: cpi
+#    name: CPI (September 2026)
+#    scheduled_at: "2026-10-14T08:30:00"
+#    importance: high

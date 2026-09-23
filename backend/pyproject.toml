@@ -1,0 +1,105 @@
+[project]
+name = "tcc"
+version = "0.1.0"
+description = "AI Trading Command Center backend: market data, analytics, deterministic risk engine, read-only broker gateway."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "sqlalchemy[asyncio]>=2.0.30",
+    "asyncpg>=0.29",
+    "alembic>=1.13",
+    "httpx>=0.27",
+    "mcp>=1.2",
+    "numpy>=1.26",
+    "scipy>=1.13",
+    "pyyaml>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "hypothesis>=6.100",
+    "respx>=0.21",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "import-linter>=2.0",
+    "types-PyYAML",
+    "aiosqlite>=0.20",
+]
+
+[project.scripts]
+tcc = "tcc.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tcc"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "network: test hits a real external data source (deselected by default in CI)",
+    "db: test requires a PostgreSQL database (TCC_TEST_DATABASE_URL)",
+]
+addopts = "-m 'not network'"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "RUF", "DTZ", "PT", "SIM", "C4"]
+ignore = ["S101", "N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "DTZ", "PT018", "PT011", "E501", "N817"]
+"migrations/**" = ["N", "E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["tcc"]
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "respx.*"]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "tcc"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Risk engine is pure: no I/O, no providers, no DB, no API, no agents"
+type = "forbidden"
+source_modules = ["tcc.risk"]
+forbidden_modules = [
+    "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest",
+    "httpx", "sqlalchemy", "fastapi", "mcp", "asyncpg",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain and analytics are pure"
+type = "forbidden"
+source_modules = ["tcc.domain", "tcc.analytics"]
+forbidden_modules = [
+    "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest", "tcc.risk",
+    "httpx", "sqlalchemy", "fastapi", "mcp", "asyncpg",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the gateway may talk MCP"
+type = "forbidden"
+source_modules = ["tcc.api", "tcc.ingest", "tcc.db", "tcc.analytics", "tcc.domain", "tcc.risk", "tcc.providers", "tcc.privacy"]
+forbidden_modules = ["mcp", "httpx2"]
+allow_indirect_imports = true  # they may use the gateway, which wraps mcp; never mcp directly

@@ -1,0 +1,300 @@
+// Response types for the TCC backend API (mirror backend Pydantic models / route payloads).
+// Decimal values from the risk engine are serialized as strings.
+
+export type DataQuality = "realtime" | "delayed" | "end_of_day" | "computed";
+
+export interface Provenance {
+  source: string;
+  fetched_at: string;
+  as_of: string | null;
+  quality: DataQuality;
+  delay_seconds: number | null;
+  notes: string | null;
+}
+
+export interface Quote {
+  symbol: string;
+  instrument_type: "index" | "etf" | "equity" | "option";
+  last: number | null;
+  bid: number | null;
+  ask: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  prev_close: number | null;
+  change: number | null;
+  change_pct: number | null;
+  volume: number | null;
+  iv30: number | null;
+  last_trade_at: string | null;
+  provenance: Provenance;
+}
+
+export interface Bar {
+  ts: string;
+  open: number | null;
+  high: number;
+  low: number;
+  close: number;
+  volume: number | null;
+}
+
+export interface BarsResponse {
+  symbol: string;
+  timeframe: "1d" | "1m";
+  source: string | null;
+  quality: DataQuality;
+  bars: Bar[];
+}
+
+export interface OptionSide {
+  occ_symbol: string;
+  bid: number | null;
+  ask: number | null;
+  mid: number | null;
+  last: number | null;
+  iv: number | null;
+  delta: number | null;
+  gamma: number | null;
+  theta: number | null;
+  vega: number | null;
+  open_interest: number | null;
+  volume: number | null;
+}
+
+export interface ChainRow {
+  strike: string;
+  call: OptionSide | null;
+  put: OptionSide | null;
+}
+
+export interface ExpiryMetrics {
+  expiration: string;
+  days_to_expiry: number;
+  atm_strike: number;
+  atm_call_mid: number | null;
+  atm_put_mid: number | null;
+  atm_iv: number | null;
+  expected_move_straddle: number | null;
+  expected_move_iv_1sd: number | null;
+  skew_25d: number | null;
+  put_call_oi_ratio: number | null;
+  put_call_volume_ratio: number | null;
+  total_call_oi: number;
+  total_put_oi: number;
+}
+
+export interface ChainResponse {
+  underlying: string;
+  underlying_price: number;
+  snapshot_id: string;
+  expiration: string;
+  expirations: string[];
+  provenance: Provenance;
+  metrics: ExpiryMetrics | null;
+  metrics_note: string;
+  rows: ChainRow[];
+}
+
+export interface TermStructureResponse {
+  underlying: string;
+  underlying_price: number;
+  snapshot_id: string;
+  provenance: Provenance;
+  expiries: ExpiryMetrics[];
+}
+
+export interface EconomicEvent {
+  event_type: string;
+  name: string;
+  scheduled_at: string;
+  importance: "low" | "medium" | "high";
+  source: string;
+}
+
+export interface EventsResponse {
+  events: EconomicEvent[];
+  coverage: Record<string, string | null>;
+  missing_coverage: string[];
+}
+
+export interface YieldSeries {
+  series_id: string;
+  title: string;
+  units: string;
+  source: string | null;
+  quality: DataQuality;
+  points: { date: string; value: number }[];
+}
+
+export interface JobStatus {
+  name: string;
+  source: string;
+  interval_seconds: number;
+  runs: number;
+  failures: number;
+  last_run_at: string | null;
+  last_success_at: string | null;
+  last_error: string | null;
+  last_detail: string | null;
+  healthy: boolean;
+}
+
+export interface SystemStatus {
+  version: string;
+  time: string;
+  bind: { host: string; port: number };
+  ingestion: JobStatus[];
+  calendar_coverage: Record<string, string>;
+  broker: {
+    mode: "read_only";
+    execution: string;
+    configured: boolean;
+    connected: boolean;
+    server: string;
+    error: string | null;
+    allowed_tools: string[];
+    blocked_tools: { tool: string; reason: string }[];
+  };
+  account_source: string;
+  risk_policy: { policy_id: string; version: number; fingerprint: string };
+  data_sources: { id: string; provides: string; quality?: string; key_required: boolean; configured?: boolean }[];
+}
+
+export type StrategyType =
+  | "put_credit_spread"
+  | "call_credit_spread"
+  | "iron_condor"
+  | "put_debit_spread"
+  | "call_debit_spread";
+
+export interface EventBlackoutRule {
+  event_types: string[];
+  minutes_before: number;
+  minutes_after: number;
+  block_if_before_expiration: boolean;
+}
+
+export interface RiskPolicy {
+  policy_id: string;
+  version: number;
+  description: string;
+  proposals_enabled: boolean;
+  allowed_underlyings: string[];
+  allowed_strategies: StrategyType[];
+  max_risk_per_trade_pct: string;
+  max_daily_loss_pct: string;
+  daily_budget_includes_new_trade: boolean;
+  max_open_positions: number;
+  no_averaging_down: boolean;
+  underlying_groups: string[][];
+  revenge_trading: { enabled: boolean; cooldown_minutes_after_loss: number; max_consecutive_losses_per_day: number };
+  event_blackouts: EventBlackoutRule[];
+  market_data: { max_snapshot_age_seconds: number; allow_delayed_data: boolean };
+  calendar: { require_coverage: boolean };
+}
+
+export interface AccountResponse {
+  account: {
+    as_of: string;
+    source: string;
+    equity: string;
+    realized_pnl_today: string;
+    unrealized_pnl_today: string;
+    open_positions: unknown[];
+    closed_trades_today: unknown[];
+  };
+  is_live_account: boolean;
+  note: string;
+}
+
+export interface OptionLeg {
+  side: "buy" | "sell";
+  right: "call" | "put";
+  strike: string;
+  expiration: string;
+}
+
+export interface StrategyStructure {
+  underlying: string;
+  strategy_type: StrategyType;
+  legs: OptionLeg[];
+  quantity: number;
+  limit_price: string;
+}
+
+export interface ProposalInput {
+  structure: StrategyStructure;
+  rationale: string;
+  origin_detail?: string | null;
+  chain_snapshot_id?: string | null;
+}
+
+export type RuleOutcome = "pass" | "warn" | "fail" | "skipped";
+
+export interface RuleResult {
+  rule_id: string;
+  outcome: RuleOutcome;
+  message: string;
+  observed: string | null;
+  limit: string | null;
+}
+
+export interface StructureMetrics {
+  strategy_type: StrategyType;
+  bias: "bullish" | "bearish" | "neutral";
+  price_effect: "credit" | "debit";
+  expiration: string;
+  width: string;
+  net_price: string;
+  max_loss_per_unit: string;
+  max_profit_per_unit: string;
+  total_max_loss: string;
+  total_max_profit: string;
+  breakevens: string[];
+  reward_to_risk: string;
+}
+
+export interface RiskDecision {
+  decision_id: string;
+  proposal_id: string;
+  verdict: "approved" | "rejected";
+  results: RuleResult[];
+  metrics: StructureMetrics | null;
+  sizing: {
+    max_loss_per_unit: string;
+    per_trade_risk_budget: string;
+    remaining_daily_budget: string;
+    max_units_allowed: number;
+  } | null;
+  policy_id: string;
+  policy_version: number;
+  policy_fingerprint: string;
+  input_fingerprint: string;
+  engine_version: string;
+  evaluated_at: string;
+}
+
+export interface EvaluationResult {
+  proposal: { proposal_id: string; created_at: string; origin: string; structure: StrategyStructure; rationale: string };
+  decision: RiskDecision;
+  account_source: string;
+  chain_snapshot_id: string | null;
+}
+
+export interface DecisionLogEntry {
+  decision_id: string;
+  verdict: "approved" | "rejected";
+  results: RuleResult[];
+  metrics: StructureMetrics | null;
+  account_source: string;
+  policy_id: string;
+  policy_version: number;
+  evaluated_at: string;
+  proposal_id: string;
+  origin: string;
+  underlying: string;
+  strategy_type: StrategyType;
+  structure: StrategyStructure;
+  rationale: string;
+}

@@ -1,0 +1,55 @@
+# Risk policy: default, version 1.
+#
+# RULES FOR EDITING
+#   * Never edit a version that has been loaded: copy it to default.v2.yaml, bump `version`,
+#     and point TCC_RISK_POLICY_FILE at the new file. The backend records each (policy_id,
+#     version) with a SHA-256 fingerprint and refuses to start if a known version's contents
+#     changed. That is what makes limits auditable and prevents silent loosening.
+#   * Percentages are of start-of-day account equity.
+#   * These are initial defaults for a $10,000 development profile, not permanent rules.
+policy_id: default
+version: 1
+description: >
+  Initial defaults for SPY/SPX short-dated defined-risk spreads: 1% max risk per trade,
+  2% max daily loss, max 3 open positions, no averaging down, loss cooldown, event blackouts.
+
+proposals_enabled: true            # global kill switch
+
+allowed_underlyings: [SPY, SPX]
+allowed_strategies:
+  - put_credit_spread
+  - call_credit_spread
+  - iron_condor
+  - put_debit_spread
+  - call_debit_spread
+
+max_risk_per_trade_pct: "1.0"
+max_daily_loss_pct: "2.0"
+daily_budget_includes_new_trade: true   # a new trade's max loss must fit the remaining daily budget
+max_open_positions: 3
+
+no_averaging_down: true
+underlying_groups:
+  - [SPX, SPY, XSP]                  # same S&P 500 exposure
+
+revenge_trading:
+  enabled: true
+  cooldown_minutes_after_loss: 30
+  max_consecutive_losses_per_day: 2
+
+event_blackouts:
+  - event_types: [fomc_decision]
+    minutes_before: 60
+    minutes_after: 90                # statement 14:00 ET + press conference
+    block_if_before_expiration: true # don't carry short-dated risk through FOMC
+  - event_types: [cpi, ppi, nfp, pce]
+    minutes_before: 30
+    minutes_after: 30
+    block_if_before_expiration: true # don't open overnight into a major 08:30 ET release
+
+market_data:
+  max_snapshot_age_seconds: 300
+  allow_delayed_data: true           # dev: free data is 15-min delayed -> WARN, not FAIL
+
+calendar:
+  require_coverage: false            # missing calendar source -> WARN (set true to FAIL)

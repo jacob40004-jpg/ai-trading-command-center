@@ -1,0 +1,22 @@
+# Local infrastructure. Ports are bound to 127.0.0.1 only.
+# The backend and frontend run on the host (see README) for fast iteration.
+services:
+  db:
+    image: timescale/timescaledb-ha:pg16 # PostgreSQL 16 + TimescaleDB + pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tcc
+      POSTGRES_PASSWORD: tcc # local development only
+      POSTGRES_DB: tcc
+    ports:
+      - "127.0.0.1:${TCC_DB_PORT:-5432}:5432"
+    volumes:
+      - tcc_pgdata:/home/postgres/pgdata/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tcc -d tcc"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  tcc_pgdata:

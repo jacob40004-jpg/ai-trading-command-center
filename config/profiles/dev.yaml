@@ -1,0 +1,9 @@
+# Development / test account profile. NOT a live account.
+# Used by the risk engine when no broker account adapter is configured.
+# Every decision made against this profile is labelled source=dev_profile.
+source: dev_profile
+equity: "10000.00"
+realized_pnl_today: "0"
+unrealized_pnl_today: "0"
+open_positions: []
+closed_trades_today: []
