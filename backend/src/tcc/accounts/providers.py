@@ -14,6 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from tcc.accounts.grouping import GroupedPosition, Leg, group_positions
+from tcc.accounts.pnl import DayPnl, DayPnlUnknown, day_pnl
 from tcc.accounts.profiles import AccountProfile, ProfileFile
 from tcc.db.bridge_repo import BridgeRepository
 from tcc.db.journal_repo import JournalRepository
@@ -86,11 +87,21 @@ class BrokerSnapshotAccountProvider:
         self.provider_id = f"{profile.broker or 'broker'}_bridge"
 
     async def grouped_positions(self) -> tuple[datetime | None, list[GroupedPosition]]:
+        as_of, rows = await self._position_rows()
+        return as_of, group_positions(legs_from_rows(rows))
+
+    async def _position_rows(self) -> tuple[datetime | None, list[dict[str, Any]]]:
         head, rows = await self._bridge.latest_positions(self.profile.profile_id)
         if head is None:
             return None, []
-        as_of = rows[0]["as_of"] if rows else head["captured_at"]
-        return as_of, group_positions(legs_from_rows(rows))
+        return (rows[0]["as_of"] if rows else head["captured_at"]), rows
+
+    async def today_pnl(self, now: datetime) -> DayPnl | DayPnlUnknown | None:
+        snap = await self._bridge.latest_account_snapshot(self.profile.profile_id)
+        if snap is None:
+            return None
+        _, rows = await self._position_rows()
+        return day_pnl(snap, rows, now.astimezone(NY).date())
 
     async def get_account_state(self, now: datetime) -> AccountState:
         snap = await self._bridge.latest_account_snapshot(self.profile.profile_id)
@@ -98,7 +109,8 @@ class BrokerSnapshotAccountProvider:
             raise AccountUnavailable(
                 f"profile '{self.profile.profile_id}' has no account snapshot yet; run the bridge sync first"
             )
-        pos_as_of, grouped = await self.grouped_positions()
+        pos_as_of, rows = await self._position_rows()
+        grouped = group_positions(legs_from_rows(rows))
         if pos_as_of is None:
             raise AccountUnavailable(f"profile '{self.profile.profile_id}' has no positions snapshot yet")
         today = now.astimezone(NY).date()
@@ -114,19 +126,20 @@ class BrokerSnapshotAccountProvider:
             and t.realized_pnl is not None
             and t.closed_at.astimezone(NY).date() == today
         ]
-        equity_sod = Decimal(snap["equity_previous_close"])
-        day_pnl = Decimal(snap["equity"]) - equity_sod
+        pnl = day_pnl(snap, rows, today)
+        if isinstance(pnl, DayPnlUnknown):
+            raise AccountUnavailable(f"today's P/L is unknown ({pnl.reason}); refusing to evaluate")
         return AccountState(
             as_of=now,
             source=self.provider_id,
             profile_id=self.profile.profile_id,
             environment=self.profile.environment,
             snapshot_as_of=min(snap["as_of"], pos_as_of),
-            equity=equity_sod,
-            # Broker equity change since the prior close already includes realized and unrealized
-            # P/L for today; it is carried as a single figure to avoid double counting.
+            equity=pnl.start_of_day_equity,
+            # Carried as one figure (broker prior-close basis, or realized + open-leg change
+            # since the prior close; see tcc.accounts.pnl) so nothing is double counted.
             realized_pnl_today=Decimal(0),
-            unrealized_pnl_today=day_pnl,
+            unrealized_pnl_today=pnl.day_pnl,
             open_positions=[to_open_position(g) for g in grouped],
             closed_trades_today=closed,
         )

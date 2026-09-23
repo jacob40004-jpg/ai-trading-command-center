@@ -24,47 +24,38 @@ Trading Command Center (TCC). Background and security model: ADR 0007.
 
 ## Sync procedure (ask Claude Code: "run the TCC bridge sync")
 The `tcc-bridge-sync` project skill (`.claude/skills/tcc-bridge-sync`) contains these steps.
+**Build the payloads with the mappers in `tcc.bridge.mappers`, not by hand.** They were validated
+against the first real sync (ADR 0008) and refuse to guess. Bridge schema version: **2**.
 
 ### A. Account snapshot → `import_account_snapshot`
-Tools: `get_accounts`, `get_portfolio` (with the account number **you** specify).
-```json
-{"schema_version": 1, "source": "robinhood_via_claude", "environment": "live",
- "profile_id": "robinhood_live", "account_number": "<as returned>",
- "captured_at": "<now, ISO-8601 with offset>", "retrieved_with": ["get_accounts", "get_portfolio"],
- "as_of": "<portfolio timestamp>", "currency": "USD",
- "equity": "<total equity>", "equity_previous_close": "<equity at prior close>",
- "cash": "<optional>", "buying_power": "<optional>", "options_buying_power": "<optional>"}
-```
-If the portfolio response has no prior-close equity, **do not import**. TCC needs start-of-day
-equity for the percentage limits, and it must not be guessed.
+Tools: `get_accounts` (to confirm the account the user named), `get_portfolio`, and
+`get_realized_pnl` (`span="day"`), all with the account number **you** were given.
+`robinhood_account_snapshot(portfolio, realized_pnl, account_number=..., captured_at=...)`.
+* `equity` = `total_value`. Robinhood reports no prior-close equity, and none is sent.
+* `realized_pnl_today` comes from today's New York bucket. If it's missing, the field is omitted and
+  TCC refuses live evaluation (today's P/L unknown).
 
 ### B. Positions → `import_positions`
-Tools: `get_option_positions` (`nonzero=true`), `get_option_instruments` (strike, expiration,
-type), `get_option_quotes` (marks), and optionally `get_equity_positions`.
-Each leg:
-```json
-{"instrument_type": "option", "underlying": "SPX", "option_root": "SPXW", "expiration": "YYYY-MM-DD",
- "strike": "6600", "right": "put", "side": "short", "quantity": "1",
- "average_open_price_per_share": "1.20", "mark_price_per_share": "0.85", "multiplier": 100}
-```
-**Robinhood option `average_price` is per contract. Divide it by `trade_value_multiplier`
-(100).** Leave `mark_price_per_share` out if there is no quote: TCC then treats unrealized P/L
-as unknown and fails closed.
+Tools: `get_option_positions` (`nonzero=true`), `get_option_instruments` (`ids` = the positions'
+`option_id`s), `get_option_quotes` (same ids).
+`robinhood_positions(positions, instruments, quotes, account_number=..., captured_at=...)`.
+* Robinhood `average_price` is **per contract and negative for short legs**. The mapper uses
+  abs(average_price) / multiplier.
+* It sends each leg's mark, official prior close (not when `interpolated`), and intraday quantity
+  and open price. These let TCC compute today's P/L.
+* Legs without a quote carry no mark, so their P/L is unknown and fails closed.
 
 ### C. Orders → `import_orders`
-Tools: `get_option_orders` (with the account number) and `get_option_instruments` (to resolve
-each leg's strike, expiration and type). Each order:
-```json
-{"broker_order_ref": "<order id>", "created_at": "...", "updated_at": "...", "state": "filled",
- "order_type": "limit", "time_in_force": "gfd", "direction": "credit", "quantity": "1",
- "processed_quantity": "1", "limit_price": "0.30", "average_net_fill_price": "0.30",
- "legs": [{"side": "sell", "position_effect": "open", "option_root": "SPXW", "underlying": "SPX",
-           "expiration": "YYYY-MM-DD", "strike": "6600", "right": "put", "ratio_quantity": 1}, ...]}
-```
-Filled orders are reconciled into the journal automatically:
-- all-open fills open a trade;
-- matching all-close fills close it;
-- rolls, partial closes and unmatched closes are flagged for review.
+Tool: `get_option_orders` (all pages; merge `orders` arrays).
+`robinhood_orders(orders, account_number=..., captured_at=...)`.
+* Legs already include strike, expiration and type.
+* The fill price is `processed_premium / (processed_quantity × 100)`, and `filled_at` is the
+  last execution time.
+* Filled orders, **and cancelled orders with partial fills**, are reconciled into position
+  lifecycles:
+  - opening orders into the same structure are scale-ins;
+  - closing orders reduce the position FIFO, as Robinhood does;
+  - rolls and unmatched closes are flagged for review.
 
 ### D. Economic calendar → `import_economic_events`
 Tool: `bigdata_events_calendar` with `{"calendar_type": "economic_calendar", "countries": ["US"],

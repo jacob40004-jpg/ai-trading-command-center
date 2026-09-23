@@ -1,0 +1,2356 @@
+{
+ "data": {
+  "orders": [
+   {
+    "id": "db1a3dfc-16b0-5c29-a804-e6a22cd5dfe1",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.18000000",
+    "stop_price": null,
+    "premium": "18.00000000",
+    "processed_premium": "90",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_put_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-23T14:23:54.909449Z",
+    "updated_at": "2026-09-23T14:23:55.621326Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "5f76382c-6237-528e-b5cb-a5a069ed8bf2",
+      "option_id": "cd4ffee8-13b0-5728-9d9f-4a86f2baf5ff",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "764.0000",
+      "option_type": "put",
+      "executions": [
+       {
+        "id": "80dbdf0a-3d63-5ad9-b97d-cae86b95ab85",
+        "price": "0.78000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:23:55.226000Z"
+       }
+      ]
+     },
+     {
+      "id": "c0e6b4c4-4d9c-5c89-b995-b7fe0801c2e7",
+      "option_id": "a230da4f-6e9e-5b48-8191-54aaa0d484fb",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "765.0000",
+      "option_type": "put",
+      "executions": [
+       {
+        "id": "b87a914f-1785-54a1-aa46-ed789e75f518",
+        "price": "0.96000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:23:55.226000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "66e17941-7d45-5874-95ac-8bd904ac3d11",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.25000000",
+    "stop_price": null,
+    "premium": "25.00000000",
+    "processed_premium": "125",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-23T14:13:24.439890Z",
+    "updated_at": "2026-09-23T14:13:25.092238Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "4bc47751-eaa9-5340-b8c5-0fe19bcf7713",
+      "option_id": "627423a3-bf07-55f3-b27e-2b6113b70ce2",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-28",
+      "strike_price": "776.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "a62ecb0c-4107-561e-816c-88279c21840e",
+        "price": "1.03000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:13:24.863000Z"
+       }
+      ]
+     },
+     {
+      "id": "8b39b4a4-6c86-532d-8d8b-8e7de985f837",
+      "option_id": "08b9d920-53fe-5214-9fc9-2637caa08633",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-28",
+      "strike_price": "775.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "4f6d4c2c-a7d1-5439-813c-45e1ba6dfd3a",
+        "price": "1.28000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:13:24.863000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "2d6585a3-945d-5d52-abdb-6b92f071be22",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "3.00000",
+    "processed_quantity": "3.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.09000000",
+    "stop_price": null,
+    "premium": "9.00000000",
+    "processed_premium": "27",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-23T14:10:22.105589Z",
+    "updated_at": "2026-09-23T14:10:22.851736Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "367171a6-f112-5678-b8f9-d99a37329f62",
+      "option_id": "0a332c43-da00-5fcf-bf1f-3365c52af023",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "779.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "de519464-4eb0-5903-9fe3-ded260a76173",
+        "price": "0.26000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:10:22.486000Z"
+       }
+      ]
+     },
+     {
+      "id": "c1971d47-81aa-52eb-aa16-21629f354c7f",
+      "option_id": "8cc4a7af-3404-5d2a-8e99-7bbac987bbbb",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "778.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "763d34f5-c9c0-55cc-b469-5b68bfe13b57",
+        "price": "0.35000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:10:22.486000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "c334c5ad-7dc1-5ed1-9839-a43fee8737d9",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.08000000",
+    "stop_price": null,
+    "premium": "8.00000000",
+    "processed_premium": "40",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-23T14:10:00.081619Z",
+    "updated_at": "2026-09-23T14:10:10.630870Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "c01b9d7f-967b-5469-8419-98ccecfea55a",
+      "option_id": "dc6116f5-8205-520f-b7bc-67287acb8a1f",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "777.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "151f65a5-2f18-5e17-9051-4715ac010d57",
+        "price": "0.16000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:10:10.261000Z"
+       }
+      ]
+     },
+     {
+      "id": "0ada80e9-ae9a-5f23-a453-9d41ac44e9a2",
+      "option_id": "587c4d5e-f2b0-506c-8148-7bb1aa0d7ee1",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "776.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "d7e7f545-ce7d-5aca-a88c-500e02213bfc",
+        "price": "0.24000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T14:10:10.261000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "fa890593-a1b4-5ad6-8b53-67aca419afc2",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "2.00000",
+    "processed_quantity": "2.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.02000000",
+    "stop_price": null,
+    "premium": "2.00000000",
+    "processed_premium": "4",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-23T13:32:58.228741Z",
+    "updated_at": "2026-09-23T13:36:09.756669Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "e59aa3de-8c7f-56a9-ac8d-cf285c7cb715",
+      "option_id": "190a2605-d519-52e8-bb75-77ad4cfe5ccb",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "778.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "75f6dba0-379a-5d32-909c-e0c337b24879",
+        "price": "0.03000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T13:36:09.484000Z"
+       },
+       {
+        "id": "b7726301-f73a-5f4f-8a1b-9ab3f0ef8283",
+        "price": "0.03000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T13:35:47.628000Z"
+       }
+      ]
+     },
+     {
+      "id": "af86c25a-62a0-5e33-83d6-3258458f9ed5",
+      "option_id": "023dbbaf-b6e0-5a37-b3df-a33de647b4b8",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "777.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "86d023f5-09af-5401-b3c6-7cda10662d4c",
+        "price": "0.05000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T13:36:09.484000Z"
+       },
+       {
+        "id": "c1706ef8-dcdc-5de2-91d7-c28946677633",
+        "price": "0.05000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-24",
+        "trade_date": "2026-09-23",
+        "timestamp": "2026-09-23T13:35:47.628000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "f42e763c-bcf9-5bde-accc-6d0eb2d3e3ed",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.44000000",
+    "stop_price": null,
+    "premium": "44.00000000",
+    "processed_premium": "44",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-22T16:24:44.020645Z",
+    "updated_at": "2026-09-22T16:24:45.226619Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "0161f517-daa5-5b22-9649-de7128774caa",
+      "option_id": "4a0fbcb8-a8e7-5896-833c-eca200576b6b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "774.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "a62240c8-d549-5c19-9432-eb714bb0abde",
+        "price": "2.43000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T16:24:44.863000Z"
+       }
+      ]
+     },
+     {
+      "id": "6fff716b-4fe0-58f7-8e55-c7e17afe39b7",
+      "option_id": "9ea95fca-29d3-5f84-b5c7-3b75543cd6ca",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "775.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "9acda4bc-9bae-5476-880b-84a7d5ebda5f",
+        "price": "1.99000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T16:24:44.863000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "60748358-c55d-5570-9416-bafd96042bd1",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "1.00000",
+    "price": "0.46000000",
+    "stop_price": null,
+    "premium": "46.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-22T16:23:54.486722Z",
+    "updated_at": "2026-09-22T16:24:44.679297Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "1c5a5d24-946d-5dcf-a0d5-cf2d697940a2",
+      "option_id": "9ea95fca-29d3-5f84-b5c7-3b75543cd6ca",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "775.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "eac92573-052d-59c3-b9a0-3d359aa8743c",
+      "option_id": "4a0fbcb8-a8e7-5896-833c-eca200576b6b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "774.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "f42e6d7b-e9c5-55e5-9351-096ae2e515f7",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "3.00000",
+    "processed_quantity": "3.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.23000000",
+    "stop_price": null,
+    "premium": "23.00000000",
+    "processed_premium": "69",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-22T16:19:45.630635Z",
+    "updated_at": "2026-09-22T16:20:33.573779Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "81ab648f-cbc8-51a5-8f1f-deebcc11f02d",
+      "option_id": "0a332c43-da00-5fcf-bf1f-3365c52af023",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "779.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "d7233fec-51d3-57c8-a555-5bc3af29a053",
+        "price": "0.84000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T16:20:33.291000Z"
+       }
+      ]
+     },
+     {
+      "id": "1c1fbf96-2912-5031-a237-951fd8e385a2",
+      "option_id": "8cc4a7af-3404-5d2a-8e99-7bbac987bbbb",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "778.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "060e1f55-1383-5a63-8a10-3e81b746576c",
+        "price": "1.07000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T16:20:33.291000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "df654182-a440-5b76-8450-801210dc59af",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "3.00000",
+    "processed_quantity": "3.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.08000000",
+    "stop_price": null,
+    "premium": "8.00000000",
+    "processed_premium": "24",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-22T15:52:07.693318Z",
+    "updated_at": "2026-09-22T15:55:04.665795Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "30cceab3-9fa1-5cc0-8f6d-117194d445c7",
+      "option_id": "34aede4e-f615-526f-8298-123ea8d113f6",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "775.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "78bae2eb-23ab-5c5e-8fb8-885030c53d90",
+        "price": "0.14000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T15:55:04.392000Z"
+       },
+       {
+        "id": "52d624f6-d823-5b7e-ad2a-2b236ad3deef",
+        "price": "0.15000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T15:52:45.657000Z"
+       }
+      ]
+     },
+     {
+      "id": "afad3f93-8d45-5992-8cd7-1d4a846aa9f7",
+      "option_id": "5de056e8-2188-53c7-a0f7-11c034d40c4f",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "776.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "ae36d758-2a48-549d-9560-e3a87bbc0f99",
+        "price": "0.06000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T15:55:04.392000Z"
+       },
+       {
+        "id": "765218b8-1c2f-5393-8702-343755efd9fd",
+        "price": "0.07000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-23",
+        "trade_date": "2026-09-22",
+        "timestamp": "2026-09-22T15:52:45.657000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "f7601d5b-78ba-5127-af93-e350cd061438",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "3.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "3.00000",
+    "price": "0.03000000",
+    "stop_price": null,
+    "premium": "3.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-22T15:32:45.970032Z",
+    "updated_at": "2026-09-22T15:52:08.333458Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "5435a49e-a6bb-5eb9-9034-e2f04bf24d8c",
+      "option_id": "5de056e8-2188-53c7-a0f7-11c034d40c4f",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "776.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "bf384a53-32a4-5f68-8b39-835095e5e7e0",
+      "option_id": "34aede4e-f615-526f-8298-123ea8d113f6",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "775.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "6285f873-db5d-5d3f-a1ec-6f429013ae8d",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "2.00000",
+    "processed_quantity": "2.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.24000000",
+    "stop_price": null,
+    "premium": "24.00000000",
+    "processed_premium": "48",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T18:19:00.158111Z",
+    "updated_at": "2026-09-21T18:19:00.913346Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "519857ad-d58f-55b2-b2a6-bcecf08d2c49",
+      "option_id": "190a2605-d519-52e8-bb75-77ad4cfe5ccb",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "778.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "6502edc3-86ad-5f4f-828b-56aca391237e",
+        "price": "0.75000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T18:19:00.591000Z"
+       }
+      ]
+     },
+     {
+      "id": "9b77b627-49b4-5ac4-8a3a-3f3be581a6c9",
+      "option_id": "023dbbaf-b6e0-5a37-b3df-a33de647b4b8",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "777.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "35c2ca01-dd21-5653-bb5c-b80525f22001",
+        "price": "0.99000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T18:19:00.591000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "9e9da8bc-3f61-50b5-817d-ce8d69d81cc4",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.60000000",
+    "stop_price": null,
+    "premium": "60.00000000",
+    "processed_premium": "60",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T18:16:17.511973Z",
+    "updated_at": "2026-09-21T18:16:18.499486Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "9485ac8a-3329-5c4c-a55d-a245616a6c2b",
+      "option_id": "495e46a3-b221-56d8-bc5c-2e793d0ac89a",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "773.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "351240b6-fd21-5697-82af-c94f444a6bbe",
+        "price": "2.62000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T18:16:18.005000Z"
+       }
+      ]
+     },
+     {
+      "id": "39be4150-9f13-5a51-8635-1c380517954d",
+      "option_id": "5588db23-ca3a-5c0a-a3f2-73c96b41ec62",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "772.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "70950e65-d97a-54a0-a67d-64e2b3113dee",
+        "price": "3.22000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T18:16:18.005000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "c25373ec-03b0-5fd0-bf98-71b8c9b001f4",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "1.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "1.00000",
+    "price": "0.58000000",
+    "stop_price": null,
+    "premium": "58.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T18:09:47.623754Z",
+    "updated_at": "2026-09-21T18:16:17.951809Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "5274c1a9-6d04-5063-8e94-b494462b5f4f",
+      "option_id": "5588db23-ca3a-5c0a-a3f2-73c96b41ec62",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "772.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "1fe9d16f-a8b8-5840-953f-9175a6977029",
+      "option_id": "495e46a3-b221-56d8-bc5c-2e793d0ac89a",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "773.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "3a1f5d8f-b707-581c-b261-40f86906f697",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.75000000",
+    "stop_price": null,
+    "premium": "75.00000000",
+    "processed_premium": "75",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:50:04.597714Z",
+    "updated_at": "2026-09-21T17:50:05.248413Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "e72e56b1-d133-52f6-9f32-091c8ff8b212",
+      "option_id": "60f97290-839c-5aa2-aea0-559179949121",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "f16551ab-be7b-58e7-a8e8-c64732d74977",
+        "price": "2.81000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:50:04.871000Z"
+       }
+      ]
+     },
+     {
+      "id": "1783ae08-4b53-5530-aadd-978f7d09c51d",
+      "option_id": "2cbb3fb2-79fd-5630-b0fd-58d72ef9a40f",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "2d641652-2515-58ac-ac32-209d27107ce8",
+        "price": "3.56000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:50:04.871000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "56801421-f49f-5419-b6d1-f6824b8eea68",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "3.00000",
+    "processed_quantity": "3.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.25000000",
+    "stop_price": null,
+    "premium": "25.00000000",
+    "processed_premium": "75",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:48:37.331692Z",
+    "updated_at": "2026-09-21T17:49:30.227728Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "cb979d66-02f5-5ece-a6b8-e7ec5b0271c3",
+      "option_id": "34aede4e-f615-526f-8298-123ea8d113f6",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "775.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "2f260197-5851-5327-8718-df9932ba4148",
+        "price": "0.80000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:49:29.724000Z"
+       },
+       {
+        "id": "c11bd9dc-bb7f-5a9d-ba2a-e2281f20e12e",
+        "price": "0.80000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:49:29.724000Z"
+       }
+      ]
+     },
+     {
+      "id": "7f2f144e-79b8-57bd-9352-81b288d47af4",
+      "option_id": "5de056e8-2188-53c7-a0f7-11c034d40c4f",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "776.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "59b7122b-e127-587d-943c-e30244b969c1",
+        "price": "0.55000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:49:29.724000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "e489d6cb-d3b2-5416-8feb-3767c2507185",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "3.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "3.00000",
+    "price": "0.26000000",
+    "stop_price": null,
+    "premium": "26.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:48:05.967848Z",
+    "updated_at": "2026-09-21T17:48:37.810383Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "ff4d1347-8b95-57eb-bb37-550c0928a665",
+      "option_id": "5de056e8-2188-53c7-a0f7-11c034d40c4f",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "776.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "c77a480c-cf19-58c7-ae45-bb71e837b3ef",
+      "option_id": "34aede4e-f615-526f-8298-123ea8d113f6",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "775.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "bfbf2102-af47-59eb-b77b-89ca39c03840",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "7.00000",
+    "processed_quantity": "7.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.96000000",
+    "stop_price": null,
+    "premium": "96.00000000",
+    "processed_premium": "672",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:47:10.121025Z",
+    "updated_at": "2026-09-21T17:47:11.005126Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "9213c440-360c-5f66-b022-4bc015e4f742",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "1c24edda-9205-5900-b057-f232c77e9962",
+        "price": "3.18000000",
+        "quantity": "7.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:47:10.762000Z"
+       }
+      ]
+     },
+     {
+      "id": "a5ef007e-e21b-5295-b6c9-0a3d12e2e532",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "f9fc5cf2-4b9b-527d-8225-d889c2b0857f",
+        "price": "2.22000000",
+        "quantity": "7.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:47:10.762000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bd7717e2-935e-560f-8d99-861b45bc495b",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "8.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "7.00000",
+    "price": "0.95000000",
+    "stop_price": null,
+    "premium": "95.00000000",
+    "processed_premium": "95",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:45:41.088029Z",
+    "updated_at": "2026-09-21T17:47:10.581422Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "58d5164a-5630-551d-a16b-84b4c56b1a26",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "b8f3fcad-ba67-59c7-bca0-bd98d191f1bb",
+        "price": "2.17000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:45:41.690000Z"
+       }
+      ]
+     },
+     {
+      "id": "585cb339-8ac9-5c4b-867f-3e6f85eb9c16",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "33cc5eeb-0d5f-5ffe-b965-967b0411e2e8",
+        "price": "3.12000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T17:45:41.690000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "a9cafba0-d56f-5119-835c-94ccab178a2c",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "8.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "8.00000",
+    "price": "0.92000000",
+    "stop_price": null,
+    "premium": "92.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:42:44.156808Z",
+    "updated_at": "2026-09-21T17:45:41.533952Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "a8a62677-902a-58c5-952f-0aae2a5315b5",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "d41e239c-134d-5b8c-8519-d958e40afd73",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "a7e29c49-2684-5c72-9b36-0c0abfd38486",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "debit",
+    "quantity": "8.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "8.00000",
+    "price": "0.92000000",
+    "stop_price": null,
+    "premium": "92.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": null,
+    "closing_strategy": "short_call_spread",
+    "placed_agent": "user",
+    "created_at": "2026-09-21T17:14:45.267966Z",
+    "updated_at": "2026-09-21T17:16:19.414943Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "039ca3ea-6601-5ebf-b9cd-183fd454e768",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "buy",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "44159ede-9737-56d9-bac9-6c7ee4c62d18",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "sell",
+      "position_effect": "close",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "b575a393-f916-5eb4-b01d-dccd098ef901",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.26000000",
+    "stop_price": null,
+    "premium": "26.00000000",
+    "processed_premium": "130",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T16:08:57.867451Z",
+    "updated_at": "2026-09-21T16:08:58.620255Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "392e9622-baf6-51e0-bc3f-aaea8db2e0d2",
+      "option_id": "dc6116f5-8205-520f-b7bc-67287acb8a1f",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "777.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "1715251b-fca7-50dc-a88a-47e5b2bae0d4",
+        "price": "1.07000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T16:08:58.261000Z"
+       }
+      ]
+     },
+     {
+      "id": "19cb7f9f-29eb-52eb-9fe0-721a443bf008",
+      "option_id": "587c4d5e-f2b0-506c-8148-7bb1aa0d7ee1",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-24",
+      "strike_price": "776.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "aaa5393e-8b0d-5d1b-bece-1c43852f86de",
+        "price": "1.33000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T16:08:58.261000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "273ad8f7-d4ba-57f5-b053-bdc304094a1a",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.52000000",
+    "stop_price": null,
+    "premium": "52.00000000",
+    "processed_premium": "52",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:42:34.597603Z",
+    "updated_at": "2026-09-21T15:43:45.686220Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "8ccf6975-f3a7-5e8e-896b-04554659ddbe",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "cfbc83db-c73f-5263-bb51-13a5af257452",
+        "price": "1.05000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:43:45.301000Z"
+       }
+      ]
+     },
+     {
+      "id": "d5e12e98-4464-594e-a325-184ec60f34d3",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "fe0f51d9-fb6b-5228-9891-94e14cc78021",
+        "price": "0.53000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:43:45.301000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "3e46910d-5e70-52ce-b86f-ce4af8e7130a",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.45000000",
+    "stop_price": null,
+    "premium": "45.00000000",
+    "processed_premium": "45",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:37:28.298450Z",
+    "updated_at": "2026-09-21T15:37:41.159372Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "238451db-3dae-57db-8c18-6a5e39bdd8ff",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "06b48509-90a0-5a85-b904-6e21d87a483b",
+        "price": "0.85000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:37:40.866000Z"
+       }
+      ]
+     },
+     {
+      "id": "2742b711-aba5-5a9c-adc4-fbf28e475eab",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "3a183d8e-6687-5fbb-929a-e8226df2c4b2",
+        "price": "0.40000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:37:40.866000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "a78e382c-de8d-55fd-b6b4-c76d0b3bcd35",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.40000000",
+    "stop_price": null,
+    "premium": "40.00000000",
+    "processed_premium": "40",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:27:31.078316Z",
+    "updated_at": "2026-09-21T15:27:44.703975Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "58b5acce-185f-57aa-b5ca-e128b277bcd8",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "8f842a12-c61a-5a97-87db-446728a28ee4",
+        "price": "0.36000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:27:44.445000Z"
+       }
+      ]
+     },
+     {
+      "id": "f9143310-5eba-5917-aad9-f90d1e0e8826",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "eaaee685-4be0-561e-814c-46770e2c0938",
+        "price": "0.76000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T15:27:44.445000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "2799854a-5c1f-5837-a9e5-a34729ee8045",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "1.00000",
+    "price": "0.45000000",
+    "stop_price": null,
+    "premium": "45.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:25:58.839190Z",
+    "updated_at": "2026-09-21T15:27:31.648315Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "406b25d6-b889-5fb8-9e02-38d8de44ee7c",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "961afa96-d6c0-570e-9c2d-2e697ce4ee67",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "1483bdd4-9d1e-525c-b471-c797693f117c",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "1.00000",
+    "price": "0.42000000",
+    "stop_price": null,
+    "premium": "42.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:20:23.892754Z",
+    "updated_at": "2026-09-21T15:25:59.450946Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "3120c646-b93a-5b14-9130-6825fddeb79a",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "5f2933f2-f097-5977-8d58-c2dfc7c7ce29",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "64f2df6e-d7e3-596e-944b-1f07ee61d716",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "1.00000",
+    "price": "0.45000000",
+    "stop_price": null,
+    "premium": "45.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T15:19:07.252621Z",
+    "updated_at": "2026-09-21T15:20:24.501167Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "6040fea0-f32a-5e0b-aafc-b37aac27b180",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "a80816c4-b7f7-5b99-be94-abf51f44058c",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "9b068fbd-984f-5d84-a221-dec8825a602d",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "2.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "2.00000",
+    "price": "0.45000000",
+    "stop_price": null,
+    "premium": "45.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T14:38:39.339109Z",
+    "updated_at": "2026-09-21T15:08:31.774712Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "0818e2f3-fa8b-558c-be41-8f7c38188afc",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "bc7c098d-5f43-53fd-a664-c5c683d32cb5",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "5a92b353-e5ae-53bf-b70c-2965fcddc1b5",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.20000000",
+    "stop_price": null,
+    "premium": "20.00000000",
+    "processed_premium": "100",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T14:19:48.215369Z",
+    "updated_at": "2026-09-21T14:22:06.665811Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "db19e5c6-59d9-50e6-a72f-46500c2c34df",
+      "option_id": "c9768223-6b30-54d4-b573-836a0023baad",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "1533f877-7c89-5ab9-9dab-8bdab4fec528",
+        "price": "0.21000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T14:22:06.110000Z"
+       }
+      ]
+     },
+     {
+      "id": "9fdb2199-f0dd-5fb5-89e1-f0c89bb66a9e",
+      "option_id": "493ea843-44c7-59e0-8f74-7daced122b2b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "d3f700e1-66af-57a6-984f-bc19fe919669",
+        "price": "0.41000000",
+        "quantity": "3.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T14:22:06.110000Z"
+       },
+       {
+        "id": "1800d22f-ed0f-5b57-ab94-4d010e6d2fce",
+        "price": "0.41000000",
+        "quantity": "2.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T14:22:06.110000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bf253c67-95c1-5f35-acf1-c2682635ca1c",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "5.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.22000000",
+    "stop_price": null,
+    "premium": "22.00000000",
+    "processed_premium": "110",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T13:56:59.070747Z",
+    "updated_at": "2026-09-21T13:57:00.531048Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "b2b39bd6-4465-5cec-9fda-50619bdb7fe4",
+      "option_id": "4a0fbcb8-a8e7-5896-833c-eca200576b6b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "774.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "1a8c3988-fbc2-5dd1-bc77-7f3523a5aad2",
+        "price": "1.09000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:57:00.030000Z"
+       }
+      ]
+     },
+     {
+      "id": "cfe07373-2654-5cf3-8730-e17b96846727",
+      "option_id": "9ea95fca-29d3-5f84-b5c7-3b75543cd6ca",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "775.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "11874a45-28aa-5bbf-bc1e-5ee957651238",
+        "price": "0.87000000",
+        "quantity": "5.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:57:00.030000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "fa957ee2-0893-5da1-9a0b-c635a0ab8e00",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "5.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "5.00000",
+    "price": "0.24000000",
+    "stop_price": null,
+    "premium": "24.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T13:54:31.041448Z",
+    "updated_at": "2026-09-21T13:56:59.803563Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "da7ebed5-3cd1-5d7f-9e49-3d0e80712f24",
+      "option_id": "9ea95fca-29d3-5f84-b5c7-3b75543cd6ca",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "775.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "6a38fe2f-75db-5cab-9afd-eb068bfecf3d",
+      "option_id": "4a0fbcb8-a8e7-5896-833c-eca200576b6b",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-25",
+      "strike_price": "774.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "d1b4defb-4eab-587d-9bb0-256eba31b134",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.19000000",
+    "stop_price": null,
+    "premium": "19.00000000",
+    "processed_premium": "19",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T13:49:06.611043Z",
+    "updated_at": "2026-09-21T13:52:05.562173Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "f55424d9-2b52-56df-a66a-a1668eb35ede",
+      "option_id": "495e46a3-b221-56d8-bc5c-2e793d0ac89a",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "773.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "c1c43c12-6134-561c-ab82-6c1de289daa4",
+        "price": "0.47000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:52:05.235000Z"
+       }
+      ]
+     },
+     {
+      "id": "a0525958-99b9-59b2-aad0-84d295513cdd",
+      "option_id": "5588db23-ca3a-5c0a-a3f2-73c96b41ec62",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-23",
+      "strike_price": "772.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "5f51043a-c043-5608-98dd-11d932a5b4d8",
+        "price": "0.66000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:52:05.235000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "c71eeba3-20f5-5058-8ab2-e121a3a5655d",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "filled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "1.00000",
+    "processed_quantity": "1.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "0.00000",
+    "price": "0.18000000",
+    "stop_price": null,
+    "premium": "18.00000000",
+    "processed_premium": "18",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-21T13:30:59.733663Z",
+    "updated_at": "2026-09-21T13:33:09.945282Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "9ee89966-a039-55d2-9a00-ddedaf78f1b2",
+      "option_id": "60f97290-839c-5aa2-aea0-559179949121",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "771.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "ad4fa407-aea8-5001-b793-419f328ab515",
+        "price": "0.32000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:33:09.603000Z"
+       }
+      ]
+     },
+     {
+      "id": "51741bfa-ee8a-5d1a-b2e1-ec213cae1a71",
+      "option_id": "2cbb3fb2-79fd-5630-b0fd-58d72ef9a40f",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-22",
+      "strike_price": "770.0000",
+      "option_type": "call",
+      "executions": [
+       {
+        "id": "93c9d0ef-255a-5820-aa6a-1c0db09d24fb",
+        "price": "0.50000000",
+        "quantity": "1.00000",
+        "settlement_date": "2026-09-22",
+        "trade_date": "2026-09-21",
+        "timestamp": "2026-09-21T13:33:09.603000Z"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "a6637285-2eb8-5b74-8453-4be9432b85ef",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "19.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "19.00000",
+    "price": "0.22000000",
+    "stop_price": null,
+    "premium": "22.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-19T14:42:08.079639Z",
+    "updated_at": "2026-09-21T13:30:20.673189Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "e29b8280-05aa-5628-a655-82b03dbeba84",
+      "option_id": "b517e9c2-6d36-5260-9b4e-989687778b80",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "800.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "0cfdd8bc-6682-593b-86bd-d703385ab9d2",
+      "option_id": "3bca1669-9369-5f63-88e4-89df3043dd2e",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "799.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "64871f2b-9667-556d-80aa-ce72b5668183",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "25.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "25.00000",
+    "price": "0.55000000",
+    "stop_price": null,
+    "premium": "55.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-19T14:38:28.215458Z",
+    "updated_at": "2026-09-19T14:38:43.942865Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "bb402cd2-cb73-5147-86aa-b5a2eca737f5",
+      "option_id": "26a2db8a-0a1d-5788-878f-1f7dff98a9d7",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "767.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "03e74ef4-e2c6-5506-a49a-98203c045040",
+      "option_id": "82c72938-2932-5bcd-b7ae-8a417b0c780a",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "768.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "f7bf2f80-ccaa-5ae4-b980-7bfb617f1c44",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "21.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "21.00000",
+    "price": "0.55000000",
+    "stop_price": null,
+    "premium": "55.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-19T14:38:04.742943Z",
+    "updated_at": "2026-09-19T14:38:28.636688Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "b73e501f-62a5-5c78-9e91-afc2a410f4cb",
+      "option_id": "82c72938-2932-5bcd-b7ae-8a417b0c780a",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "768.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "af37d6d2-ea5a-516b-94e0-6f3ad1612823",
+      "option_id": "26a2db8a-0a1d-5788-878f-1f7dff98a9d7",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "767.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "cecaff72-78c6-5058-b63f-8cc915dd9739",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "21.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "21.00000",
+    "price": "0.30000000",
+    "stop_price": null,
+    "premium": "30.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-19T09:47:45.536431Z",
+    "updated_at": "2026-09-19T14:38:05.168901Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "706d34bf-6390-5fa4-82b9-2e5e9dd967d3",
+      "option_id": "26a2db8a-0a1d-5788-878f-1f7dff98a9d7",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "767.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "5b1a25f4-dbb0-5178-9fef-1274012febba",
+      "option_id": "82c72938-2932-5bcd-b7ae-8a417b0c780a",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "768.0000",
+      "option_type": "call"
+     }
+    ]
+   },
+   {
+    "id": "857d2bac-b9b3-52f3-acb0-357cfdff897a",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "state": "cancelled",
+    "type": "limit",
+    "trigger": "immediate",
+    "direction": "credit",
+    "quantity": "22.00000",
+    "processed_quantity": "0.00000",
+    "pending_quantity": "0.00000",
+    "canceled_quantity": "22.00000",
+    "price": "0.55000000",
+    "stop_price": null,
+    "premium": "55.00000000",
+    "processed_premium": "0",
+    "trade_value_multiplier": "100.0000",
+    "time_in_force": "gfd",
+    "market_hours": "regular_hours",
+    "opening_strategy": "short_call_spread",
+    "closing_strategy": null,
+    "placed_agent": "user",
+    "created_at": "2026-09-18T21:39:51.595666Z",
+    "updated_at": "2026-09-19T09:47:46.081786Z",
+    "last_transaction_at": null,
+    "is_replaceable": false,
+    "legs": [
+     {
+      "id": "283152c5-4448-5625-9c9b-90abb079c4b1",
+      "option_id": "82c72938-2932-5bcd-b7ae-8a417b0c780a",
+      "side": "buy",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "768.0000",
+      "option_type": "call"
+     },
+     {
+      "id": "3d455b07-f90a-5916-a58b-8a329c24d3b8",
+      "option_id": "26a2db8a-0a1d-5788-878f-1f7dff98a9d7",
+      "side": "sell",
+      "position_effect": "open",
+      "ratio_quantity": 1,
+      "expiration_date": "2026-09-21",
+      "strike_price": "767.0000",
+      "option_type": "call"
+     }
+    ]
+   }
+  ]
+ }
+}

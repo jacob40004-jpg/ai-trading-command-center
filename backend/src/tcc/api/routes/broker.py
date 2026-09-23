@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from tcc.accounts.pnl import DayPnlUnknown
 from tcc.accounts.profiles import ProfileKind
 from tcc.accounts.providers import BrokerSnapshotAccountProvider
 from tcc.api.deps import Ctx
@@ -31,7 +32,7 @@ def _age(ts: datetime | None) -> float | None:
 
 @router.get("/account")
 async def account(ctx: Ctx, profile_id: str = "robinhood_live") -> dict[str, Any]:
-    _broker_profile(ctx, profile_id)
+    prov = _broker_profile(ctx, profile_id)
     snap = await ctx.bridge_repo.latest_account_snapshot(profile_id)
     limit = ctx.policy.account.max_snapshot_age_seconds
     if snap is None:
@@ -42,6 +43,18 @@ async def account(ctx: Ctx, profile_id: str = "robinhood_live") -> dict[str, Any
             "message": "No account snapshot imported yet. Run the Claude bridge sync.",
         }
     age = _age(snap["as_of"])
+    pnl = await prov.today_pnl(datetime.now(UTC))
+    if pnl is None or isinstance(pnl, DayPnlUnknown):
+        today: dict[str, Any] = {"known": False, "reason": pnl.reason if pnl else "no snapshot"}
+    else:
+        today = {
+            "known": True,
+            "basis": pnl.basis,
+            "day_pnl": pnl.day_pnl,
+            "start_of_day_equity": pnl.start_of_day_equity,
+            "realized_today": pnl.realized_today,
+            "open_change_today": pnl.open_change_today,
+        }
     return {
         "profile_id": profile_id,
         "environment": snap["environment"],
@@ -53,6 +66,8 @@ async def account(ctx: Ctx, profile_id: str = "robinhood_live") -> dict[str, Any
                 "currency",
                 "equity",
                 "equity_previous_close",
+                "realized_pnl_today",
+                "realized_pnl_date",
                 "cash",
                 "buying_power",
                 "options_buying_power",
@@ -60,6 +75,7 @@ async def account(ctx: Ctx, profile_id: str = "robinhood_live") -> dict[str, Any
                 "received_at",
             )
         },
+        "today": today,
         "age_seconds": age,
         "max_age_seconds": limit,
         "fresh": age is not None and age <= limit,

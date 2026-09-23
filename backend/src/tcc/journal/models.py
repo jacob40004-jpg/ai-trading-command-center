@@ -39,6 +39,38 @@ class Outcome(StrEnum):
     SCRATCH = "scratch"
 
 
+class FillKind(StrEnum):
+    OPEN = "open"
+    ADD = "add"
+    REDUCE = "reduce"
+    CLOSE = "close"
+
+
+class Fill(BaseModel):
+    """One execution against a journal trade. ``price`` is per unit in the trade's own convention:
+    the credit received / debit paid to open, the debit paid / credit received to close."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: FillKind
+    quantity: int = Field(ge=1)
+    price: Decimal
+    at: AwareDatetime
+    order_ref: str | None = None
+    realized_pnl: Decimal | None = None
+
+
+class Lot(BaseModel):
+    """An open FIFO lot (Robinhood realizes P/L first-in, first-out)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    quantity: int = Field(ge=1)
+    price: Decimal
+    opened_at: AwareDatetime
+    order_ref: str | None = None
+
+
 class JournalLeg(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -61,9 +93,16 @@ class JournalTrade(BaseModel):
     strategy_type: StrategyType | None
     bias: Bias | None
     quantity: int
+    """Total quantity ever opened in this position lifecycle (initial open plus adds)."""
     price_effect: PriceEffect | None
     entry_price: Decimal
+    """Quantity-weighted average opening price over all opening fills."""
     exit_price: Decimal | None = None
+    """Quantity-weighted average closing price over all closing fills."""
+    open_quantity: int | None = None
+    """Quantity still open (None on legacy rows: ``quantity`` if open, 0 if closed)."""
+    lots: list[Lot] = []
+    fills: list[Fill] = []
     opened_at: AwareDatetime
     closed_at: AwareDatetime | None = None
     max_loss: Decimal | None
@@ -79,6 +118,12 @@ class JournalTrade(BaseModel):
     broker_order_refs: list[str] = []
     review_reason: str | None = None
     legs: list[JournalLeg] = Field(min_length=1, max_length=4)
+
+    @property
+    def remaining(self) -> int:
+        if self.open_quantity is not None:
+            return self.open_quantity
+        return self.quantity if self.status == TradeStatus.OPEN else 0
 
     @property
     def expiration(self) -> date:

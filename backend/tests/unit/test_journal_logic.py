@@ -17,9 +17,17 @@ from tcc.bridge.schemas import OrderIn
 from tcc.domain.calendar import EconomicEvent, EventType
 from tcc.domain.options import OptionRight
 from tcc.domain.strategies import Bias, LegSide, PriceEffect, StrategyType
+from tcc.journal import lifecycle
 from tcc.journal.analytics import analyze, stats
 from tcc.journal.models import JournalLeg, JournalTrade, Outcome, TradeOrigin, TradeStatus, realized_pnl
-from tcc.journal.sync import CloseAction, IgnoreAction, OpenAction, ReviewAction, reconcile_order
+from tcc.journal.sync import (
+    IgnoreAction,
+    OpenAction,
+    ReduceAction,
+    ReviewAction,
+    ScaleInAction,
+    reconcile_order,
+)
 from tcc.journal.violations import ViolationKind, detect
 from tcc.risk.models import AccountEnvironment, Verdict
 from tcc.risk.policy import load_policy
@@ -93,6 +101,7 @@ def order(
             "quantity": qty,
             "processed_quantity": qty if state == "filled" else "0",
             "average_net_fill_price": price if state == "filled" else None,
+            "filled_at": T0.isoformat() if state == "filled" else None,
             "legs": [
                 {
                     "side": s,
@@ -144,7 +153,8 @@ def test_open_order_classified():
 def test_close_order_matches_open_trade():
     t = trade()
     a = reconcile_order(order(effect="close", direction="debit", price="0.10", sides=("buy", "sell")), [t])
-    assert isinstance(a, CloseAction) and a.trade.trade_id == t.trade_id and a.exit_price == D("0.10")
+    assert isinstance(a, ReduceAction) and a.trade.trade_id == t.trade_id and a.exit_price == D("0.10")
+    assert a.quantity == 1
     assert realized_pnl(PriceEffect.CREDIT, t.entry_price, a.exit_price, 1) == D("20.00")
 
 
@@ -153,10 +163,15 @@ def test_unmatched_partial_roll_and_unfilled():
         reconcile_order(order(effect="close", direction="debit", sides=("buy", "sell")), []), ReviewAction
     )
     two = trade(quantity=2)
-    assert (
-        "partial"
-        in reconcile_order(order(effect="close", direction="debit", sides=("buy", "sell")), [two]).reason
-    )  # type: ignore[union-attr]
+    partial = reconcile_order(order(effect="close", direction="debit", sides=("buy", "sell")), [two])
+    assert isinstance(partial, ReduceAction) and partial.quantity == 1  # scale-out, not review
+    too_many = reconcile_order(
+        order(effect="close", direction="debit", qty="3", sides=("buy", "sell")), [two]
+    )
+    assert isinstance(too_many, ReviewAction) and "only 2 open" in too_many.reason
+    add = reconcile_order(order(price="0.45"), [two])
+    assert isinstance(add, ScaleInAction) and add.quantity == 1
+    assert lifecycle.adds_to_loser(two, add.price)  # 0.45 credit vs 0.30 average: losing
     roll = OrderIn.model_validate(
         {
             **order().model_dump(mode="json"),
@@ -167,7 +182,10 @@ def test_unmatched_partial_roll_and_unfilled():
         }
     )
     assert isinstance(reconcile_order(roll, []), ReviewAction)
-    assert isinstance(reconcile_order(order(state="cancelled"), []), IgnoreAction)
+    cancelled = reconcile_order(order(state="cancelled"), [])
+    assert isinstance(cancelled, IgnoreAction) and cancelled.final
+    live = reconcile_order(order(state="queued"), [])
+    assert isinstance(live, IgnoreAction) and not live.final  # wait for final fills
 
 
 def test_unsupported_structure_flagged_for_review():
@@ -190,6 +208,36 @@ def test_realized_pnl_symmetry(entry, exit_, qty):
     debit = realized_pnl(PriceEffect.DEBIT, e, x, qty)
     assert credit == -debit
     assert credit == ((e - x) * 100 * qty).quantize(D("0.01"))
+
+
+@settings(max_examples=200, deadline=None)
+@given(
+    opens=st.lists(st.tuples(st.integers(1, 5), st.integers(1, 99)), min_size=1, max_size=5),
+    closes=st.lists(st.integers(0, 150), min_size=1, max_size=6),
+    credit=st.booleans(),
+)
+def test_fifo_lifecycle_conserves_premium(opens, closes, credit):
+    """Fully closed: realized == net premium (opens vs closes), whatever the lot order."""
+    effect = PriceEffect.CREDIT if credit else PriceEffect.DEBIT
+    q0, p0 = opens[0]
+    t = lifecycle.initial(trade(quantity=q0, entry_price=D(p0) / 100, price_effect=effect), "o0")
+    for i, (q, p) in enumerate(opens[1:]):
+        t = lifecycle.add(t, q, D(p) / 100, T0, f"a{i}")
+    total = sum(q for q, _ in opens)
+    open_premium = sum(D(p) * q for q, p in opens)  # cents
+    close_premium = D(0)
+    pieces = D(0)
+    for i, px in enumerate(closes):
+        q = 1 if i < len(closes) - 1 and t.remaining > 1 else t.remaining
+        t, piece = lifecycle.reduce(t, q, D(px) / 100, T0, f"c{i}")
+        close_premium += D(px) * q
+        pieces += piece
+        if t.remaining == 0:
+            break
+    assert t.status == TradeStatus.CLOSED and t.remaining == 0 and not t.lots
+    net = (open_premium - close_premium) if credit else (close_premium - open_premium)
+    assert t.realized_pnl == pieces == net  # cents * 100 multiplier / 100
+    assert sum(f.quantity for f in t.fills if f.kind.value in ("open", "add")) == total
 
 
 # ------------------------------------------------------------------ analytics

@@ -51,4 +51,6 @@ Integration tests use `TCC_TEST_DATABASE_URL`
 * Bridge schema test inputs may be constructed inline (they validate TCC's own schema).
   Market-data fixtures must be captured real payloads.
 * New data vendor = a new adapter implementing a protocol in `tcc/providers/base.py`.
+* Robinhood bridge payloads are built with `tcc.bridge.mappers` (validated against real payloads,
+  ADR 0008), never by hand. Journal trades are FIFO position lifecycles (`tcc.journal.lifecycle`).
 * Record important decisions as an ADR in `docs/adr/`.

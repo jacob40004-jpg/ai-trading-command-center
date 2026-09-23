@@ -13,6 +13,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
@@ -33,21 +34,28 @@ from tcc.domain.strategies import (
     StructureError,
     analyze_structure,
 )
+from tcc.journal import lifecycle
 from tcc.journal.analytics import JournalAnalytics, analyze
 from tcc.journal.models import (
     JournalLeg,
     JournalTrade,
     TradeOrigin,
     TradeStatus,
-    outcome_for,
-    realized_pnl,
 )
-from tcc.journal.sync import CloseAction, IgnoreAction, OpenAction, ReviewAction, bias_for, reconcile_order
-from tcc.journal.violations import ViolationKind, detect
+from tcc.journal.sync import (
+    IgnoreAction,
+    OpenAction,
+    ReduceAction,
+    ReviewAction,
+    ScaleInAction,
+    bias_for,
+    reconcile_order,
+)
+from tcc.journal.violations import Finding, ViolationKind, detect
 from tcc.risk.policy import RiskPolicy
 
 CONTEXT_TOLERANCE = timedelta(minutes=15)
-TERMINAL_UNFILLED = {"cancelled", "rejected", "failed", "expired"}
+NY = ZoneInfo("America/New_York")
 TextField = Field(default="", max_length=5000)
 
 
@@ -94,6 +102,25 @@ class AnnotateInput(BaseModel):
 
     notes: str | None = Field(default=None, max_length=10_000)
     tags: list[str] | None = Field(default=None, max_length=20)
+
+
+_ORDER_FIELDS = (
+    "broker_order_ref",
+    "created_at",
+    "updated_at",
+    "state",
+    "order_type",
+    "time_in_force",
+    "direction",
+    "quantity",
+    "processed_quantity",
+    "limit_price",
+    "average_net_fill_price",
+    "filled_at",
+    "placed_by",
+    "legs",
+    "strategy_hint",
+)
 
 
 class JournalService:
@@ -156,12 +183,29 @@ class JournalService:
         pf = self.profile(trade.profile_id)
         if pf.profile.kind == ProfileKind.STATIC:
             return Decimal(str((pf.account or {}).get("equity")))
-        snap = await self._b.latest_account_snapshot(trade.profile_id)
-        if snap is None or abs(snap["as_of"] - trade.opened_at) > timedelta(days=3):
+        # Only a snapshot from the entry's own New York trading day is a usable equity basis.
+        day = trade.opened_at.astimezone(NY).date()
+        start = datetime.combine(day, datetime.min.time(), NY)
+        snaps = await self._b.account_snapshots_between(trade.profile_id, start, start + timedelta(days=1))
+        if not snaps:
             return None
-        return Decimal(snap["equity_previous_close"])
+        snap = min(snaps, key=lambda r: abs(r["as_of"] - trade.opened_at))
+        basis = snap["equity_previous_close"] if snap["equity_previous_close"] is not None else snap["equity"]
+        return Decimal(basis)
 
-    async def evaluate_violations(self, trade: JournalTrade) -> None:
+    @staticmethod
+    def _risk_totals(t: JournalTrade) -> dict[str, Any]:
+        """Max loss/profit of the whole position at its average entry (recomputed after adds)."""
+        st = t.structure()
+        if st is None:
+            return {}
+        try:
+            m = analyze_structure(st)
+        except StructureError:
+            return {}
+        return {"max_loss": m.total_max_loss, "max_profit": m.total_max_profit}
+
+    async def evaluate_violations(self, trade: JournalTrade, extra: list[Finding] | None = None) -> None:
         history = await self._j.list_trades(trade.profile_id)
         events = [
             BridgeRepository.to_event(r)
@@ -171,6 +215,7 @@ class JournalService:
         ]
         verdict = await self._j.decision_verdict(trade.risk_decision_id) if trade.risk_decision_id else None
         findings = detect(trade, history, events, self._policy, await self._equity_at_entry(trade), verdict)
+        findings = [*findings, *(extra or [])]
         await self._j.add_findings(trade.trade_id, findings, self._policy.policy_id, self._policy.version)
 
     # ------------------------------------------------------------------ manual trades
@@ -217,6 +262,7 @@ class JournalService:
             risk_decision_id=inp.risk_decision_id,
             legs=legs,
         )
+        trade = lifecycle.initial(trade, None)
         await self._j.insert_trade(trade)
         await self.capture_context(trade, "entry", trade.opened_at)
         await self.evaluate_violations(trade)
@@ -246,25 +292,11 @@ class JournalService:
     ) -> JournalTrade:
         """``exit_price`` is signed in the trade's own convention (normally a debit to close a credit
         trade; negative if the position was closed for a net credit)."""
-        if t.status != TradeStatus.OPEN:
-            raise JournalError(f"trade is {t.status.value}, not open")
-        if closed_at < t.opened_at:
-            raise JournalError("closed_at is before opened_at")
-        if t.price_effect is None:
-            raise JournalError("cannot compute P/L for an unclassified trade")
-        pnl = realized_pnl(t.price_effect, t.entry_price, exit_price, t.quantity, fees=fees)
-        closed = t.model_copy(
-            update={
-                "status": TradeStatus.CLOSED,
-                "exit_price": exit_price,
-                "closed_at": closed_at,
-                "exit_reason": reason,
-                "fees": t.fees + fees,
-                "realized_pnl": pnl,
-                "outcome": outcome_for(pnl),
-                "broker_order_refs": [*t.broker_order_refs, order_ref] if order_ref else t.broker_order_refs,
-            }
-        )
+        try:
+            closed, _ = lifecycle.reduce(t, t.remaining, exit_price, closed_at, order_ref, fees, reason)
+        except lifecycle.LifecycleError as e:
+            raise JournalError(str(e)) from None
+        pnl = closed.realized_pnl
         await self._j.update_trade(closed)
         await self.capture_context(closed, "exit", closed_at)
         await self._repo.audit(
@@ -291,36 +323,17 @@ class JournalService:
     # ------------------------------------------------------------------ broker order sync
     async def reconcile_orders(self, profile_id: str) -> dict[str, int]:
         pf = self.profile(profile_id)
-        counts = {"opened": 0, "closed": 0, "review": 0, "ignored": 0}
-        pending = sorted(
-            await self._b.orders(profile_id, limit=1000, status="pending"), key=lambda r: r["updated_at"]
-        )
+        counts = {"opened": 0, "added": 0, "reduced": 0, "closed": 0, "review": 0, "ignored": 0}
+        pending = await self._b.orders(profile_id, limit=5000, status="pending")
+        # apply in execution order (fill time, falling back to the last update)
+        pending.sort(key=lambda r: (r["filled_at"] or r["updated_at"], r["created_at"]))
         for row in pending:
-            order = OrderIn.model_validate(
-                {
-                    k: row[k]
-                    for k in (
-                        "broker_order_ref",
-                        "created_at",
-                        "updated_at",
-                        "state",
-                        "order_type",
-                        "time_in_force",
-                        "direction",
-                        "quantity",
-                        "processed_quantity",
-                        "limit_price",
-                        "average_net_fill_price",
-                        "legs",
-                        "strategy_hint",
-                    )
-                }
-            )
+            order = OrderIn.model_validate({k: row[k] for k in _ORDER_FIELDS})
             open_trades = await self._j.list_trades(profile_id, TradeStatus.OPEN)
             action = reconcile_order(order, open_trades)
             ref = order.broker_order_ref
             if isinstance(action, IgnoreAction):
-                if row["state"] in TERMINAL_UNFILLED:
+                if action.final:
                     await self._b.mark_order(profile_id, ref, "ignored", action.reason, None)
                     counts["ignored"] += 1
             elif isinstance(action, ReviewAction):
@@ -328,6 +341,7 @@ class JournalService:
                 counts["review"] += 1
             elif isinstance(action, OpenAction):
                 m = action.metrics
+                at = order.filled_at or order.updated_at
                 trade = JournalTrade(
                     trade_id=uuid.uuid4(),
                     profile_id=profile_id,
@@ -342,30 +356,76 @@ class JournalService:
                     if action.strategy_type
                     else None,
                     entry_price=action.entry_price,
-                    opened_at=order.updated_at,
+                    opened_at=at,
                     max_loss=m.total_max_loss if m else None,
                     max_profit=m.total_max_profit if m else None,
                     broker_order_refs=[ref],
                     review_reason=action.review_reason,
                     legs=action.legs,
                 )
+                trade = lifecycle.initial(trade, ref)
                 await self._j.insert_trade(trade)
                 await self.capture_context(trade, "entry", trade.opened_at)
                 await self.evaluate_violations(trade)
                 await self._b.mark_order(profile_id, ref, "linked", "opened journal trade", trade.trade_id)
                 counts["opened"] += 1
-            elif isinstance(action, CloseAction):
-                closed = await self._close(
-                    action.trade,
-                    action.exit_price,
-                    order.updated_at,
-                    "closed at broker (synced order)",
-                    Decimal(0),
-                    via="broker_sync",
-                    order_ref=ref,
-                )
-                await self._b.mark_order(profile_id, ref, "linked", "closed journal trade", closed.trade_id)
-                counts["closed"] += 1
+            elif isinstance(action, ScaleInAction):
+                t = action.trade
+                losing = lifecycle.adds_to_loser(t, action.price)
+                grown = lifecycle.add(t, action.quantity, action.price, action.at, ref)
+                grown = grown.model_copy(update=self._risk_totals(grown))
+                await self._j.update_trade(grown)
+                extra: list[Finding] = []
+                if losing:
+                    extra.append(
+                        Finding(
+                            rule_id="no_averaging_down",
+                            kind=ViolationKind.VIOLATION,
+                            detector="fill_analysis",
+                            message=(
+                                f"Added {action.quantity} at {action.price} to a position opened at an "
+                                f"average of {lifecycle.open_average(t)}: the position was losing "
+                                "(averaging down)."
+                            ),
+                            observed=str(action.price),
+                            limit=str(lifecycle.open_average(t)),
+                        )
+                    )
+                await self.evaluate_violations(grown, extra)
+                await self._b.mark_order(profile_id, ref, "linked", "added to journal trade", t.trade_id)
+                counts["added"] += 1
+            elif isinstance(action, ReduceAction):
+                t = action.trade
+                if action.quantity == t.remaining:
+                    closed = await self._close(
+                        t,
+                        action.exit_price,
+                        action.at,
+                        "closed at broker (synced order)",
+                        Decimal(0),
+                        via="broker_sync",
+                        order_ref=ref,
+                    )
+                    await self._b.mark_order(
+                        profile_id, ref, "linked", "closed journal trade", closed.trade_id
+                    )
+                    counts["closed"] += 1
+                else:
+                    reduced, piece = lifecycle.reduce(t, action.quantity, action.exit_price, action.at, ref)
+                    await self._j.update_trade(reduced)
+                    await self._repo.audit(
+                        "journal",
+                        "trade_reduced",
+                        {
+                            "trade_id": str(t.trade_id),
+                            "quantity": action.quantity,
+                            "realized_pnl": str(piece),
+                        },
+                    )
+                    await self._b.mark_order(
+                        profile_id, ref, "linked", f"reduced journal trade by {action.quantity}", t.trade_id
+                    )
+                    counts["reduced"] += 1
         if any(counts.values()):
             await self._repo.audit("journal", "orders_reconciled", {"profile_id": profile_id, **counts})
         return counts

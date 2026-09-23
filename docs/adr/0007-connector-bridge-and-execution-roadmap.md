@@ -168,5 +168,6 @@ Interfaces in `tcc/autonomy/` (pure, no I/O, import-linter enforced):
   environment.
 − Live data depends on the owner running the bridge sync. Stale data fails safe (rejections),
   which is visible in the UI.
-− Robinhood position/order payload mapping is documented in the runbook but not yet validated
-  against captured real payloads. The first live sync should be reviewed.
+− ~~Robinhood position/order payload mapping is documented in the runbook but not yet validated
+  against captured real payloads.~~ Validated and corrected by the first real sync: see ADR 0008
+  (bridge schema v2).

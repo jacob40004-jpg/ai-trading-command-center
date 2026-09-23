@@ -9,4 +9,4 @@ profile:
   accepts_bridge_sources: [robinhood_via_claude]
   # Optional safety pin: last 4 characters of the account number this profile belongs to.
   # When set, imports for any other account are rejected. Leave null until the first sync.
-  expected_account_last4: null
+  expected_account_last4: "7891"  # pinned after the first real sync (2026-09-23)

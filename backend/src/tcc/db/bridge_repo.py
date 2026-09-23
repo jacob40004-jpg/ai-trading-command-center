@@ -65,6 +65,20 @@ class BridgeRepository:
             ).first()
         return dict(row._mapping) if row else None
 
+    async def account_snapshots_between(
+        self, profile_id: str, start: datetime, end: datetime
+    ) -> list[dict[str, Any]]:
+        t = s.account_snapshots
+        async with self.engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    select(t)
+                    .where(and_(t.c.profile_id == profile_id, t.c.as_of >= start, t.c.as_of < end))
+                    .order_by(t.c.as_of)
+                )
+            ).all()
+        return [dict(r._mapping) for r in rows]
+
     async def latest_positions(self, profile_id: str) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
         bi, ps = s.bridge_imports, s.position_snapshots
         async with self.engine.connect() as conn:

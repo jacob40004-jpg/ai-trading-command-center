@@ -1,0 +1,114 @@
+{
+ "data": {
+  "instruments": [
+   {
+    "id": "cd4ffee8-13b0-5728-9d9f-4a86f2baf5ff",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-24",
+    "sellout_datetime": "2026-09-24T19:45:00+00:00",
+    "strike_price": "764.0000",
+    "type": "put",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   },
+   {
+    "id": "a230da4f-6e9e-5b48-8191-54aaa0d484fb",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-24",
+    "sellout_datetime": "2026-09-24T19:45:00+00:00",
+    "strike_price": "765.0000",
+    "type": "put",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   },
+   {
+    "id": "4a0fbcb8-a8e7-5896-833c-eca200576b6b",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-25",
+    "sellout_datetime": "2026-09-25T19:45:00+00:00",
+    "strike_price": "774.0000",
+    "type": "call",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   },
+   {
+    "id": "08b9d920-53fe-5214-9fc9-2637caa08633",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-28",
+    "sellout_datetime": "2026-09-28T19:45:00+00:00",
+    "strike_price": "775.0000",
+    "type": "call",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   },
+   {
+    "id": "9ea95fca-29d3-5f84-b5c7-3b75543cd6ca",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-25",
+    "sellout_datetime": "2026-09-25T19:45:00+00:00",
+    "strike_price": "775.0000",
+    "type": "call",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   },
+   {
+    "id": "627423a3-bf07-55f3-b27e-2b6113b70ce2",
+    "chain_id": "9429be11-4a38-56b9-a680-e1a8a29a761f",
+    "chain_symbol": "SPY",
+    "underlying_type": "equity",
+    "expiration_date": "2026-09-28",
+    "sellout_datetime": "2026-09-28T19:45:00+00:00",
+    "strike_price": "776.0000",
+    "type": "call",
+    "state": "active",
+    "tradability": "tradable",
+    "trade_value_multiplier": "100.0000",
+    "min_ticks": {
+     "above_tick": "0.01",
+     "below_tick": "0.01",
+     "cutoff_price": "0.00"
+    }
+   }
+  ]
+ }
+}

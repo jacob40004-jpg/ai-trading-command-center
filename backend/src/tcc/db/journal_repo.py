@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tcc.db import schema as s
 from tcc.domain.options import OptionRight
 from tcc.domain.strategies import Bias, LegSide, PriceEffect, StrategyType
-from tcc.journal.models import JournalLeg, JournalTrade, Outcome, TradeOrigin, TradeStatus
+from tcc.journal.models import Fill, JournalLeg, JournalTrade, Lot, Outcome, TradeOrigin, TradeStatus
 from tcc.journal.violations import Finding
 from tcc.risk.models import AccountEnvironment, Verdict
 
@@ -26,6 +26,7 @@ _TRADE_COLUMNS = (
     "strategy_type",
     "bias",
     "quantity",
+    "open_quantity",
     "price_effect",
     "entry_price",
     "exit_price",
@@ -49,6 +50,9 @@ _TRADE_COLUMNS = (
 def _row(t: JournalTrade) -> dict[str, Any]:
     d = t.model_dump(mode="python")
     out = {k: d[k] for k in _TRADE_COLUMNS}
+    # JSON-safe lot/fill history (Decimals as strings, datetimes ISO)
+    j = t.model_dump(mode="json", include={"lots", "fills"})
+    out["lots"], out["fills"] = j["lots"], j["fills"]
     for k in ("environment", "origin", "status", "strategy_type", "bias", "price_effect", "outcome"):
         out[k] = out[k].value if out[k] is not None else None
     return out
@@ -68,6 +72,9 @@ def _trade(r: Any, legs: list[Any]) -> JournalTrade:
         strategy_type=enum(StrategyType, r.strategy_type),
         bias=enum(Bias, r.bias),
         quantity=r.quantity,
+        open_quantity=r.open_quantity,
+        lots=[Lot.model_validate(x) for x in r.lots],
+        fills=[Fill.model_validate(x) for x in r.fills],
         price_effect=enum(PriceEffect, r.price_effect),
         entry_price=r.entry_price,
         exit_price=r.exit_price,

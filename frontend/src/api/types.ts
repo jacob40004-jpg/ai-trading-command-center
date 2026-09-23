@@ -355,6 +355,8 @@ export interface JournalTrade {
   price_effect: "credit" | "debit" | null;
   entry_price: string;
   exit_price: string | null;
+  open_quantity: number | null;
+  fills: { kind: "open" | "add" | "reduce" | "close"; quantity: number; price: string; at: string; order_ref: string | null; realized_pnl: string | null }[];
   opened_at: string;
   closed_at: string | null;
   max_loss: string | null;
@@ -429,13 +431,18 @@ export interface BrokerAccount {
     as_of: string;
     currency: string;
     equity: string;
-    equity_previous_close: string;
+    equity_previous_close: string | null;
+    realized_pnl_today: string | null;
+    realized_pnl_date: string | null;
     cash: string | null;
     buying_power: string | null;
     options_buying_power: string | null;
     source: string;
     received_at: string;
   } | null;
+  today?:
+    | { known: true; basis: "broker_prior_close" | "components"; day_pnl: string; start_of_day_equity: string; realized_today: string | null; open_change_today: string | null }
+    | { known: false; reason: string };
   age_seconds?: number | null;
   max_age_seconds?: number;
   fresh: boolean;

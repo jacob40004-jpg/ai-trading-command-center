@@ -25,8 +25,29 @@ ACCT = "5QR12345678"
 H = {"X-TCC-Bridge-Token": TOKEN}
 
 
+def _test_profiles() -> str:
+    """Repo profiles, but with robinhood_live unpinned: the checked-in file is pinned to the
+    owner's account, and these tests import with a synthetic account number."""
+    import tempfile
+
+    import yaml
+
+    d = Path(tempfile.mkdtemp(prefix="tcc-profiles-"))
+    src = Path(__file__).resolve().parents[3] / "config" / "profiles"
+    for f in src.glob("*.yaml"):
+        data = yaml.safe_load(f.read_text())
+        if data["profile"]["profile_id"] == "robinhood_live":
+            data["profile"]["expected_account_last4"] = None
+        (d / f.name).write_text(yaml.safe_dump(data))
+    return str(d)
+
+
+PROFILES = _test_profiles()
+
+
 def settings(**kw) -> Settings:
     base = {
+        "profiles_dir": PROFILES,
         "database_url": DB_URL,
         "quote_symbols": ["SPY"],
         "chain_underlyings": ["SPY"],
@@ -70,7 +91,7 @@ def now() -> datetime:
 
 def envelope(**kw) -> dict:
     base = {
-        "schema_version": 1,
+        "schema_version": 2,
         "source": "robinhood_via_claude",
         "captured_at": now().isoformat(),
         "retrieved_with": ["get_accounts", "get_portfolio"],
@@ -347,6 +368,7 @@ def _order(
         "processed_quantity": "1",
         "limit_price": price,
         "average_net_fill_price": price,
+        "filled_at": ts.isoformat(),
         "legs": [
             {
                 "side": sides[0],

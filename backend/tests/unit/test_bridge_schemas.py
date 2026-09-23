@@ -27,7 +27,7 @@ NOW = datetime(2026, 9, 23, 12, 0, tzinfo=UTC)
 
 def broker(**kw):
     base = {
-        "schema_version": 1,
+        "schema_version": 2,
         "source": "robinhood_via_claude",
         "captured_at": NOW.isoformat(),
         "retrieved_with": ["get_portfolio"],
@@ -65,7 +65,7 @@ def test_valid_account_snapshot():
         {"equity": "-5"},
         {"equity": "1e20"},
         {"currency": "EUR"},
-        {"schema_version": 2},
+        {"schema_version": 1},  # superseded by v2 after the first real sync
         {"account_number": "12; DROP TABLE"},
         {"account_number": "<script>"},
         {"profile_id": "../etc/passwd"},
@@ -73,6 +73,8 @@ def test_valid_account_snapshot():
         {"environment": "development"},  # dev profiles cannot receive imports
         {"retrieved_with": []},
         {"retrieved_with": ["Get Portfolio; place order"]},
+        {"realized_pnl_today": "12.5"},  # without its date
+        {"equity_previous_close": "0"},
     ],
 )
 def test_malformed_or_malicious_snapshot_rejected(mutate):
@@ -139,6 +141,7 @@ def order(**kw):
         "processed_quantity": "1",
         "limit_price": "0.30",
         "average_net_fill_price": "0.30",
+        "filled_at": NOW.isoformat(),
         "legs": [
             {
                 "side": "sell",
@@ -172,6 +175,9 @@ def test_orders_consistency_rules():
         ({"processed_quantity": "2"}, "exceeds"),
         ({"direction": None}, "direction"),
         ({"average_net_fill_price": None}, "average_net_fill_price"),
+        ({"filled_at": None}, "filled_at"),
+        ({"state": "cancelled", "filled_at": None}, "filled_at"),  # partial fill still needs it
+        ({"realized": "1"}, None),
         ({"state": "sent_to_exchange"}, None),
     ]:
         with pytest.raises(ValidationError, match=msg):
@@ -215,7 +221,7 @@ def test_calendar_window_rules():
     with pytest.raises(ValidationError, match="outside the queried window"):
         EconomicEventsImport.model_validate(
             {
-                "schema_version": 1,
+                "schema_version": 2,
                 "source": "bigdata_via_claude",
                 "captured_at": NOW.isoformat(),
                 "retrieved_with": ["bigdata_events_calendar"],

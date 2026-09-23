@@ -1,0 +1,60 @@
+{
+ "data": {
+  "account_number": "000000000",
+  "window": "week",
+  "display_currency": "USD",
+  "data_points": [
+   {
+    "start_time": "2026-09-17T04:00:00Z",
+    "end_time": "2026-09-18T03:59:59Z",
+    "realized_gain": null,
+    "rate_of_realized_gain": null,
+    "number_of_trades": 0
+   },
+   {
+    "start_time": "2026-09-18T04:00:00Z",
+    "end_time": "2026-09-19T03:59:59Z",
+    "realized_gain": null,
+    "rate_of_realized_gain": null,
+    "number_of_trades": 0
+   },
+   {
+    "start_time": "2026-09-19T04:00:00Z",
+    "end_time": "2026-09-20T03:59:59Z",
+    "realized_gain": null,
+    "rate_of_realized_gain": null,
+    "number_of_trades": 0
+   },
+   {
+    "start_time": "2026-09-20T04:00:00Z",
+    "end_time": "2026-09-21T03:59:59Z",
+    "realized_gain": null,
+    "rate_of_realized_gain": null,
+    "number_of_trades": 0
+   },
+   {
+    "start_time": "2026-09-21T04:00:00Z",
+    "end_time": "2026-09-22T03:59:59Z",
+    "realized_gain": "-628",
+    "rate_of_realized_gain": "-0.6977777777777778",
+    "number_of_trades": 4
+   },
+   {
+    "start_time": "2026-09-22T04:00:00Z",
+    "end_time": "2026-09-23T03:59:59Z",
+    "realized_gain": "51",
+    "rate_of_realized_gain": "0.1259259259259259",
+    "number_of_trades": 1
+   },
+   {
+    "start_time": "2026-09-23T04:00:00Z",
+    "end_time": "2026-09-23T15:18:49Z",
+    "realized_gain": "176",
+    "rate_of_realized_gain": "0.082979726544083",
+    "number_of_trades": 3
+   }
+  ],
+  "total_returns": "-401",
+  "total_rate_of_return": "-0.1170461179217747"
+ }
+}

@@ -251,6 +251,11 @@ class BridgeService:
                 warnings.append("profile is not pinned to an account (set expected_account_last4)")
 
         if isinstance(env, AccountSnapshotImport):
+            if env.equity_previous_close is None and env.realized_pnl_today is None:
+                warnings.append(
+                    "no prior-close equity and no realized P/L: today's P/L is unknown, so live "
+                    "risk evaluation will be refused until both inputs are synced"
+                )
             count = 1
             meta.update(record_count=count, warnings=warnings)
             await self._repo.store_account_snapshot(
@@ -266,6 +271,8 @@ class BridgeService:
                     "currency": env.currency,
                     "equity": env.equity,
                     "equity_previous_close": env.equity_previous_close,
+                    "realized_pnl_today": env.realized_pnl_today,
+                    "realized_pnl_date": env.realized_pnl_date,
                     "cash": env.cash,
                     "buying_power": env.buying_power,
                     "options_buying_power": env.options_buying_power,
@@ -303,11 +310,20 @@ class BridgeService:
                         "quantity": leg.quantity,
                         "average_open_price": leg.average_open_price_per_share,
                         "mark_price": leg.mark_price_per_share,
+                        "previous_close_price": leg.previous_close_price_per_share,
+                        "previous_close_date": leg.previous_close_date,
+                        "intraday_quantity": leg.intraday_quantity,
+                        "intraday_average_open_price": leg.intraday_average_open_price_per_share,
                         "multiplier": leg.multiplier,
                     }
                 )
             if any(leg.mark_price_per_share is None for leg in env.legs):
                 warnings.append("some legs have no mark: unrealized P/L for those positions is unknown")
+            if any(
+                leg.previous_close_price_per_share is None or leg.intraday_quantity is None
+                for leg in env.legs
+            ):
+                warnings.append("some legs lack a prior close or intraday quantity: today's P/L is unknown")
             count = len(rows)
             meta.update(record_count=count, warnings=warnings)
             await self._repo.store_positions(meta, rows)
@@ -329,6 +345,8 @@ class BridgeService:
                     "processed_quantity": o.processed_quantity,
                     "limit_price": o.limit_price,
                     "average_net_fill_price": o.average_net_fill_price,
+                    "filled_at": o.filled_at,
+                    "placed_by": o.placed_by,
                     "legs": [leg.model_dump(mode="json") for leg in o.legs],
                     "strategy_hint": o.strategy_hint,
                     "last_seen_at": now,

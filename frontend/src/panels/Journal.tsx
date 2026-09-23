@@ -67,6 +67,14 @@ export function Journal() {
                 <span className="grow">
                   <b>{t.underlying}</b> {t.strategy_type ? label(t.strategy_type) : "unclassified"}{" "}
                   <span className="mono dim">{legs(t)}</span> ×{t.quantity} @ {t.entry_price}
+                  {t.status === "open" && t.open_quantity !== null && t.open_quantity !== t.quantity && (
+                    <span className="muted"> · {t.open_quantity} open</span>
+                  )}
+                  {(t.fills?.length ?? 0) > 1 && (
+                    <span className="muted" title={t.fills.map((f) => `${f.kind} ${f.quantity} @ ${f.price}${f.realized_pnl ? ` (${f.realized_pnl})` : ""}`).join("\n")}>
+                      {" "}· {t.fills.length} fills
+                    </span>
+                  )}
                   {t.exit_price && <span className="mono dim"> → {t.exit_price}</span>}
                 </span>
                 <span className="mono" style={{ textAlign: "right", minWidth: 90 }}>

@@ -41,7 +41,19 @@ export function AccountPanel() {
                 <div className="kv" style={{ marginTop: 0 }}>
                   <div><div className="k">Account</div><div className="v">{snap.data.snapshot.account_label}</div></div>
                   <div><div className="k">Equity</div><div className="v">{usd(snap.data.snapshot.equity, 2)}</div></div>
-                  <div><div className="k">Prior close</div><div className="v">{usd(snap.data.snapshot.equity_previous_close, 2)}</div></div>
+                  {snap.data.today?.known ? (
+                    <>
+                      <div><div className="k">Today P/L</div><div className={`v ${Number(snap.data.today.day_pnl) >= 0 ? "up" : "down"}`}>{usd(snap.data.today.day_pnl, 2)}</div></div>
+                      <div>
+                        <div className="k">Start-of-day equity</div>
+                        <div className="v" title={snap.data.today.basis === "components" ? "Computed: broker realized P/L today + open legs' change since the official prior close" : "Broker-reported prior close"}>
+                          {usd(snap.data.today.start_of_day_equity, 2)} <span className="muted">{snap.data.today.basis === "components" ? "(computed)" : "(broker)"}</span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div><div className="k">Today P/L</div><div className="v down" title={snap.data.today?.reason}>UNKNOWN · live evaluation refused</div></div>
+                  )}
                   <div><div className="k">Buying power</div><div className="v">{usd(snap.data.snapshot.buying_power, 2)}</div></div>
                   <div>
                     <div className="k">Snapshot age</div>

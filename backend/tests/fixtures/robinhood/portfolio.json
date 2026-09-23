@@ -1,0 +1,23 @@
+{
+ "data": {
+  "total_value": "1409.4",
+  "equity_value": "0",
+  "options_value": "-333",
+  "futures_value": "0",
+  "event_contracts_value": "0",
+  "crypto_value": "0",
+  "cash": "1742.4",
+  "pending_deposits": "0",
+  "mutual_funds_value": "0",
+  "fixed_income_value": "0",
+  "currency": "USD",
+  "buying_power": {
+   "buying_power": "142.4000",
+   "unleveraged_buying_power": "142.4000",
+   "display_currency": "USD"
+  },
+  "crypto_buying_power": {
+   "buying_power": "142.4000"
+  }
+ }
+}
