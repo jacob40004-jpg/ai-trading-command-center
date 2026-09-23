@@ -7,6 +7,7 @@ its own risk numbers: approval exists only as a ``RiskDecision`` produced by the
 
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -42,8 +43,10 @@ class OpenPosition(BaseModel):
     underlying: str
     strategy_type: StrategyType | None = None
     bias: Bias
-    max_loss: Decimal = Field(ge=0)
-    unrealized_pnl: Decimal
+    max_loss: Decimal | None = Field(ge=0)
+    """None = undefined risk (e.g. an unmatched short option)."""
+    unrealized_pnl: Decimal | None
+    """None = unknown (no mark). Rules that depend on it fail closed."""
     opened_at: AwareDatetime | None = None
 
 
@@ -56,18 +59,38 @@ class ClosedTrade(BaseModel):
     realized_pnl: Decimal
 
 
+class AccountEnvironment(StrEnum):
+    DEVELOPMENT = "development"
+    """Static test profile. Never a real account."""
+    PAPER = "paper"
+    LIVE = "live"
+
+
 class AccountState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     as_of: AwareDatetime
     source: str
     """``dev_profile`` or a broker adapter id; displayed so a test profile is never mistaken for live."""
+    profile_id: str
+    environment: AccountEnvironment
+    snapshot_as_of: AwareDatetime | None
+    """When the broker account data was captured (None for static development profiles)."""
     equity: Decimal
     """Start-of-day account equity (basis for percentage limits)."""
     realized_pnl_today: Decimal = Decimal(0)
     unrealized_pnl_today: Decimal = Decimal(0)
     open_positions: list[OpenPosition] = []
     closed_trades_today: list[ClosedTrade] = []
+
+
+class CalendarCoverage(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    event_type: EventType
+    source: str
+    covered_through: date
+    refreshed_at: AwareDatetime
 
 
 class MarketContext(BaseModel):
@@ -80,8 +103,9 @@ class MarketContext(BaseModel):
     fetch time only if the provider gives none). None = unknown -> fail closed."""
     snapshot_quality: DataQuality | None
     events: list[EconomicEvent] = []
-    calendar_coverage: list[EventType] = []
-    """Event types the calendar providers actually cover for the relevant window."""
+    calendar_coverage: list[CalendarCoverage] = []
+    """What the calendar sources actually cover, and how recently they were refreshed.
+    An event type with no (fresh) coverage is *unknown*, never "no events"."""
 
 
 class RuleOutcome(StrEnum):
@@ -125,6 +149,9 @@ class RiskDecision(BaseModel):
     results: list[RuleResult]
     metrics: StructureMetrics | None
     sizing: SizingGuidance | None
+    account_source: str
+    account_profile_id: str
+    account_environment: AccountEnvironment
     policy_id: str
     policy_version: int
     policy_fingerprint: str

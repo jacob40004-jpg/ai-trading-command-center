@@ -1,0 +1,68 @@
+# Risk policy: default, version 2 (policy schema 2).
+#
+# RULES FOR EDITING
+#   * Never edit a version that has been loaded: copy to default.v3.yaml, bump `version`,
+#     and point TCC_RISK_POLICY_FILE at it. The backend records each (policy_id, version)
+#     with a SHA-256 fingerprint and refuses to start if a known version's contents change.
+#   * Every field is required (schema 2): no hidden defaults can reinterpret this file.
+#   * Percentages are of start-of-day account equity.
+#
+# Changes vs v1 (limits are UNCHANGED: 1% / 2% / 3 positions):
+#   * calendar.require_coverage: true  -> missing or stale economic-calendar coverage now
+#     REJECTS (fail safe) instead of warning; no data is never treated as "no events".
+#   * calendar.max_coverage_age_hours  -> coverage must be refreshed at least this often.
+#   * account section                  -> broker account snapshots must be fresh; the
+#     development profile is allowed but always labelled.
+policy_schema: 2
+policy_id: default
+version: 2
+description: >
+  SPY/SPX short-dated defined-risk spreads: 1% max risk per trade, 2% max daily loss,
+  max 3 open positions, no averaging down, loss cooldown and consecutive-loss stop,
+  fail-safe event blackouts, fresh market and account data required.
+
+proposals_enabled: true            # global kill switch
+
+allowed_underlyings: [SPY, SPX]
+allowed_strategies:
+  - put_credit_spread
+  - call_credit_spread
+  - iron_condor
+  - put_debit_spread
+  - call_debit_spread
+
+max_risk_per_trade_pct: "1.0"
+max_daily_loss_pct: "2.0"
+daily_budget_includes_new_trade: true
+max_open_positions: 3
+
+no_averaging_down: true
+underlying_groups:
+  - [SPX, SPY, XSP]
+
+revenge_trading:
+  enabled: true
+  cooldown_minutes_after_loss: 30
+  max_consecutive_losses_per_day: 2
+
+event_blackouts:
+  - event_types: [fomc_decision]
+    minutes_before: 60
+    minutes_after: 90
+    block_if_before_expiration: true
+  - event_types: [cpi, ppi, nfp, pce]
+    minutes_before: 30
+    minutes_after: 30
+    block_if_before_expiration: true
+
+market_data:
+  max_snapshot_age_seconds: 300
+  allow_delayed_data: true           # dev: free Cboe data is ~15-min delayed -> WARN
+
+calendar:
+  require_coverage: true             # fail safe: unknown calendar => reject
+  max_coverage_age_hours: 36
+
+account:
+  max_snapshot_age_seconds: 900      # broker snapshot must be <= 15 min old
+  allow_development_profile: true    # dev profile allowed, labelled on every decision

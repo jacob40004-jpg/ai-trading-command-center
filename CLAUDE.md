@@ -18,6 +18,18 @@ Guidance for AI coding sessions working in this repository.
 5. **No secrets in the repo.** Keys come from env / `.env` only.
 6. **Localhost by default.** Don't bind to non-loopback addresses or relax CORS without
    adding authentication first.
+7. **The connector bridge is data-only and inbound.** Never add an import, tool, endpoint or
+   code path that sends anything to a broker, and never relay or proxy connector write tools.
+   Bridge payloads are untrusted input. Raw account numbers are never stored.
+8. **Execution stays disabled.** `tcc.autonomy.stages.CURRENT_STAGE` is `READ_ONLY`. Nothing
+   may implement `ExecutionPort`. Advancing a stage needs a reviewed change plus a new ADR
+   (see ADR 0007). Every new HTTP route must be added to `APPROVED_ROUTES` in
+   `tests/integration/test_api.py`.
+9. **Never mix environments.** An account's environment comes from its profile, never from a
+   caller. Development profiles can't receive imports, and journal analytics are per profile.
+
+When running the bridge sync, follow `.claude/skills/tcc-bridge-sync/SKILL.md`: read-only
+connector tools only.
 
 ## Commands
 ```bash
@@ -34,5 +46,9 @@ Integration tests use `TCC_TEST_DATABASE_URL`
 * Money in the risk and strategy layers is `Decimal`. Analytics use floats.
 * All datetimes are timezone-aware. Market-time logic uses `America/New_York`.
 * Every datum carries a `Provenance`. Freshness is judged by `as_of`, not fetch time.
+* Missing information fails closed. An unknown calendar, stale account or unknown P/L rejects;
+  replayed journal checks that lack data are marked *unverifiable*, not violations.
+* Bridge schema test inputs may be constructed inline (they validate TCC's own schema).
+  Market-data fixtures must be captured real payloads.
 * New data vendor = a new adapter implementing a protocol in `tcc/providers/base.py`.
 * Record important decisions as an ADR in `docs/adr/`.

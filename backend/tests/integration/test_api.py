@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from tcc.api.app import create_app
 from tcc.config import Settings
 from tcc.risk.policy import load_policy
+from tests.route_util import all_routes
 
 pytestmark = pytest.mark.db
 
@@ -102,7 +103,14 @@ def test_health_and_ingestion_status(client):
     assert st["broker"]["connected"] is False  # not configured in tests
     assert "place_option_order" not in st["broker"]["allowed_tools"]
     assert st["account_source"] == "dev_profile"
-    assert st["calendar_coverage"]["fomc_decision"] == "2026-12-09"
+    fed = [c for c in st["calendar_coverage"] if c["source"] == "federal_reserve"]
+    assert fed and fed[0]["event_type"] == "fomc_decision" and fed[0]["covered_through"] == "2026-12-09"
+    assert st["account_profile"] == {
+        "profile_id": "dev",
+        "environment": "development",
+        "display_name": "Development profile ($10,000)",
+    }
+    assert st["autonomy_stage"] == "A_read_only"
 
 
 def test_quotes_carry_provenance(client):
@@ -143,7 +151,9 @@ def test_option_chain_and_term_structure(client):
 
 def test_macro(client):
     ev = client.get("/api/macro/events", params={"days": 365}).json()
-    assert "cpi" in ev["missing_coverage"]  # manual calendar ships empty; reported, not invented
+    # no calendar source for CPI yet (bridge not run in this test): reported, not invented
+    assert "cpi" in ev["missing_coverage"]
+    assert ev["coverage"]["fomc_decision"]["covered"] is True
     y = client.get("/api/macro/yields", params={"days": 3650}).json()
     assert {s["series_id"] for s in y["series"]} >= {"DGS10", "DGS2"}
     assert all(s["points"] for s in y["series"])
@@ -182,7 +192,12 @@ def test_risk_evaluation_end_to_end(client):
     assert res["chain_snapshot_id"] == body["chain_snapshot_id"]
     rules = {x["rule_id"] for x in d["results"]}
     assert {"max_risk_per_trade", "max_daily_loss", "event_blackout", "market_data_fresh"} <= rules
-    assert d["policy_id"] == "default" and d["policy_version"] == 1
+    assert d["policy_id"] == "default" and d["policy_version"] == 2
+    assert d["account_environment"] == "development" and d["account_profile_id"] == "dev"
+    # CPI/PPI/NFP/PCE have no calendar source in this test -> fail safe, never "no events"
+    cov = next(x for x in d["results"] if x["rule_id"] == "calendar_coverage")
+    assert cov["outcome"] == "fail"
+    assert d["verdict"] == "rejected"
     recent = client.get("/api/risk/decisions").json()
     assert any(x["decision_id"] == d["decision_id"] for x in recent)
 
@@ -210,6 +225,9 @@ def test_structure_level_injection_rejected(client):
 
 
 def test_decision_log_is_append_only(client):
+    # make sure a row exists: row-level triggers cannot fire on an empty table
+    assert client.post("/api/risk/evaluate", json=_spy_pcs(client)).status_code == 200
+
     async def try_delete() -> str:
         async with client.app.state.ctx.repo.engine.begin() as conn:
             from sqlalchemy import text
@@ -224,17 +242,77 @@ def test_decision_log_is_append_only(client):
 def test_policy_version_tamper_detected(client):
     from tcc.db.repository import PolicyVersionConflict
 
-    policy = load_policy(BACKEND.parent / "config/risk_policies/default.v1.yaml")
+    policy = load_policy(BACKEND.parent / "config/risk_policies/default.v2.yaml")
     tampered = policy.model_copy(update={"max_risk_per_trade_pct": policy.max_risk_per_trade_pct * 5})
     with pytest.raises(PolicyVersionConflict):
         client.portal.call(client.app.state.ctx.repo.register_policy, tampered)
 
 
-def test_no_execution_routes(client):
-    paths = [getattr(r, "path", "") for r in client.app.routes]
-    banned = ("order", "execute", "place", "trade", "exercise", "cancel", "broker/call")
-    assert not [p for p in paths for b in banned if b in p.lower()], paths
-    methods = {m for r in client.app.routes for m in (getattr(r, "methods", None) or [])}
+# Every HTTP route the API exposes, reviewed. Adding a route requires adding it here, so an
+# execution/command endpoint can never appear unnoticed. No route sends anything to a broker.
+APPROVED_ROUTES = {
+    ("GET", "/api/health"),
+    ("GET", "/api/system/status"),
+    ("GET", "/api/system/autonomy"),
+    ("GET", "/api/accounts/profiles"),
+    ("GET", "/api/market/quotes"),
+    ("GET", "/api/market/bars/{symbol}"),
+    ("GET", "/api/options/{underlying}/expirations"),
+    ("GET", "/api/options/{underlying}/chain"),
+    ("GET", "/api/options/{underlying}/term-structure"),
+    ("GET", "/api/macro/events"),
+    ("GET", "/api/macro/yields"),
+    ("GET", "/api/risk/policy"),
+    ("GET", "/api/risk/account"),
+    ("POST", "/api/risk/evaluate"),
+    ("GET", "/api/risk/decisions"),
+    ("GET", "/api/journal/trades"),
+    ("GET", "/api/journal/trades/{trade_id}"),
+    ("POST", "/api/journal/trades"),
+    ("POST", "/api/journal/trades/{trade_id}/close"),
+    ("POST", "/api/journal/trades/{trade_id}/annotate"),
+    ("GET", "/api/journal/analytics"),
+    ("GET", "/api/journal/violations"),
+    ("GET", "/api/broker/account"),
+    ("GET", "/api/broker/positions"),
+    ("GET", "/api/broker/orders"),
+    ("GET", "/api/broker/reconciliation"),
+    ("POST", "/api/bridge/v1/import_account_snapshot"),
+    ("POST", "/api/bridge/v1/import_positions"),
+    ("POST", "/api/bridge/v1/import_orders"),
+    ("POST", "/api/bridge/v1/import_economic_events"),
+    ("GET", "/api/bridge/v1/status"),
+}
+
+
+def test_route_manifest_is_exact(client):
+    routes = all_routes(client.app)
+    assert len(routes) >= len(APPROVED_ROUTES), "route flattening found too few routes (vacuous test)"
+    actual = {
+        (m, path)
+        for path, methods in routes
+        if methods and not path.startswith(("/docs", "/redoc", "/openapi"))
+        for m in methods - {"HEAD"}
+    }
+    assert actual == APPROVED_ROUTES, {
+        "unexpected": actual - APPROVED_ROUTES,
+        "missing": APPROVED_ROUTES - actual,
+    }
+
+
+def test_no_execution_verbs_in_routes(client):
+    import re
+
+    verbs = re.compile(
+        r"(^|[/_\-])(place|execute|submit|send|transmit|exercise|cancel|preview|review|buy|sell|"
+        r"order_now|trade_now)([/_\-]|$)"
+    )
+    routes = all_routes(client.app)
+    assert len(routes) >= len(APPROVED_ROUTES)  # guard against a vacuous scan
+    paths = [p for p, _ in routes]
+    assert "/api/risk/evaluate" in paths and "/ws/stream" in paths
+    assert not [p for p in paths if verbs.search(p.lower())], paths
+    methods = {m for _, ms in routes for m in ms}
     assert not methods & {"PUT", "PATCH", "DELETE"}
 
 

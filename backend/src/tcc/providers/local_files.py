@@ -1,8 +1,4 @@
-"""File-backed providers: the manual economic calendar and the dev account profile.
-
-The dev profile is explicitly labelled ``source=dev_profile`` everywhere it appears so a
-test account can never be mistaken for a live broker account.
-"""
+"""File-backed providers: the manual economic calendar."""
 
 from __future__ import annotations
 
@@ -17,7 +13,6 @@ from pydantic import BaseModel, ConfigDict
 from tcc.domain.calendar import EconomicEvent, EventType, Importance
 from tcc.domain.provenance import DataQuality, Provenance
 from tcc.providers.base import CalendarResult, ProviderError
-from tcc.risk.models import AccountState
 
 NY = ZoneInfo("America/New_York")
 
@@ -86,19 +81,3 @@ class ManualCalendarProvider:
                 notes=f"user-maintained file {self._path.name}",
             ),
         )
-
-
-class DevProfileAccountProvider:
-    """Account state from a YAML profile. NOT a live account."""
-
-    provider_id = "dev_profile"
-
-    def __init__(self, path: Path) -> None:
-        self._path = path
-
-    async def get_account_state(self, now: datetime) -> AccountState:
-        if not self._path.exists():
-            raise ProviderError(f"account profile not found: {self._path}")
-        raw: Any = yaml.safe_load(self._path.read_text()) or {}
-        raw = {**raw, "as_of": now.astimezone(UTC).isoformat(), "source": "dev_profile"}
-        return AccountState.model_validate(raw)

@@ -13,11 +13,19 @@ export function MacroPanel() {
     <div className="panel">
       <div className="panel-body flush">
         {events.data.missing_coverage.length > 0 && (
-          <div className="error-box" style={{ color: "var(--warn)", borderColor: "rgba(246,181,74,.4)", background: "rgba(246,181,74,.05)" }}>
-            No data source yet for {events.data.missing_coverage.map((t) => t.toUpperCase()).join(", ")}: blackout rules for these
-            events cannot be enforced (risk engine warns). Add dates to <span className="mono">config/calendars/manual_events.yaml</span>.
+          <div className="error-box">
+            Calendar UNKNOWN for {events.data.missing_coverage.map((t) => t.toUpperCase()).join(", ")} (missing or older than{" "}
+            {events.data.max_coverage_age_hours}h). The risk engine rejects proposals until a calendar sync (Bigdata.com via the
+            Claude bridge) covers them. Unknown is never treated as "no events".
           </div>
         )}
+        <div style={{ padding: "8px 10px", display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {Object.entries(events.data.coverage).map(([t, c]) => (
+            <span key={t} className={`chip ${c.covered ? "ok" : "bad"}`} title={c.sources.map((s) => `${s.source} through ${s.covered_through}${s.stale ? " (stale)" : ""}`).join("\n")}>
+              {t.replace("_", " ").toUpperCase()} {c.covered ? "✓" : "?"}
+            </span>
+          ))}
+        </div>
         <ul className="list">
           {upcoming.length === 0 && <li className="dim">No scheduled events in the window.</li>}
           {upcoming.map((e) => {
@@ -27,7 +35,12 @@ export function MacroPanel() {
                 <span className={`tag ${e.importance === "high" ? "fail" : "warn"}`}>{e.importance}</span>
                 <span className="grow">
                   <div>{e.name}</div>
-                  <div className="faint" style={{ fontSize: 11 }}>{label(e.event_type)} · {e.source}</div>
+                  <div className="faint" style={{ fontSize: 11 }}>
+                    {label(e.event_type)} · {e.source}
+                    {e.consensus !== null ? ` · cons ${e.consensus}${e.unit ?? ""}` : ""}
+                    {e.prior !== null ? ` · prior ${e.prior}${e.unit ?? ""}` : ""}
+                    {e.actual !== null ? ` · actual ${e.actual}${e.unit ?? ""}` : ""}
+                  </div>
                 </span>
                 <span className="mono" style={{ textAlign: "right" }}>
                   <div>{etDateTime(e.scheduled_at)} ET</div>

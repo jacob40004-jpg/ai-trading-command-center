@@ -249,7 +249,7 @@ class Repository:
             return
         stmt = pg_insert(s.economic_events)
         stmt = stmt.on_conflict_do_update(
-            constraint="uq_economic_events_source_type_time",
+            constraint="uq_economic_events_source_type_time_name",
             set_={"name": stmt.excluded.name, "importance": stmt.excluded.importance},
         )
         async with self.engine.begin() as conn:
@@ -375,6 +375,8 @@ class Repository:
                     policy_fingerprint=decision.policy_fingerprint,
                     input_fingerprint=decision.input_fingerprint,
                     engine_version=decision.engine_version,
+                    account_profile_id=decision.account_profile_id,
+                    account_environment=decision.account_environment.value,
                     evaluated_at=decision.evaluated_at,
                     recorded_at=datetime.now(UTC),
                 )
@@ -391,6 +393,8 @@ class Repository:
                 d.c.metrics,
                 d.c.sizing,
                 d.c.account_source,
+                d.c.account_profile_id,
+                d.c.account_environment,
                 d.c.policy_id,
                 d.c.policy_version,
                 d.c.evaluated_at,

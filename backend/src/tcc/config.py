@@ -33,8 +33,11 @@ class Settings(BaseSettings):
 
     # --- configuration files ------------------------------------------------------------
     config_dir: Path = REPO_ROOT / "config"
-    risk_policy_file: str = "risk_policies/default.v1.yaml"
-    account_profile_file: str = "profiles/dev.yaml"
+    risk_policy_file: str = "risk_policies/default.v2.yaml"
+    profiles_dir: str = "profiles"
+    account_profile: str = "dev"
+    """Profile the risk engine evaluates against: ``dev`` (static, development) or a broker
+    snapshot profile such as ``robinhood_live``. Shown on every decision."""
     manual_calendar_file: str = "calendars/manual_events.yaml"
 
     # --- ingestion ----------------------------------------------------------------------
@@ -48,6 +51,14 @@ class Settings(BaseSettings):
     chain_strike_window_pct: float = Field(default=0.08, gt=0, le=1)
     """Keep strikes within +/- this fraction of spot when storing chains."""
     http_user_agent: str = "ai-trading-command-center/0.1 (personal research; contact: repo owner)"
+
+    # --- data-only connector bridge (inbound imports from a local Claude session) ---------
+    bridge_token: SecretStr | None = None
+    """Shared secret the local bridge must send (X-TCC-Bridge-Token). Unset => bridge disabled."""
+    account_hash_salt: SecretStr | None = None
+    """Salt for hashing account numbers (raw numbers are never stored). Required for broker imports."""
+    bridge_max_payload_bytes: int = Field(default=2_000_000, ge=10_000, le=20_000_000)
+    bridge_max_capture_age_hours: int = Field(default=24, ge=1, le=24 * 7)
 
     # --- optional providers (never required) ---------------------------------------------
     alpha_vantage_api_key: SecretStr | None = None

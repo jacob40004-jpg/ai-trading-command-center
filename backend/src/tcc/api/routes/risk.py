@@ -11,11 +11,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
+from tcc.accounts.providers import AccountUnavailable
 from tcc.api.deps import Ctx
 from tcc.app.risk_service import EvaluationResult, ProposalInput
-from tcc.risk.models import ProposalOrigin
+from tcc.risk.models import AccountEnvironment, ProposalOrigin
 
 router = APIRouter(prefix="/api/risk", tags=["risk"])
 
@@ -27,11 +28,19 @@ async def policy(ctx: Ctx) -> dict[str, Any]:
 
 @router.get("/account")
 async def account(ctx: Ctx) -> dict[str, Any]:
-    state = await ctx.account_provider.get_account_state(datetime.now(UTC))
+    prof = ctx.account_provider.profile
+    try:
+        state = await ctx.account_provider.get_account_state(datetime.now(UTC))
+    except AccountUnavailable as e:
+        raise HTTPException(409, str(e)) from None
+    dev = prof.environment == AccountEnvironment.DEVELOPMENT
     return {
         "account": state.model_dump(mode="json"),
-        "is_live_account": False,
-        "note": "Development profile from config/profiles/dev.yaml. Not a broker account.",
+        "profile": prof.model_dump(mode="json"),
+        "is_live_account": prof.environment == AccountEnvironment.LIVE,
+        "note": "Development profile from config/profiles. Not a broker account."
+        if dev
+        else f"{prof.display_name}: built only from read-only bridge snapshots.",
     }
 
 
@@ -39,7 +48,11 @@ async def account(ctx: Ctx) -> dict[str, Any]:
 async def evaluate_proposal(ctx: Ctx, body: ProposalInput) -> EvaluationResult:
     # Proposals entered in the UI are human-originated. Agent proposals (Phase 5) use the
     # same service with ProposalOrigin.AGENT; neither path can bypass the engine.
-    return await ctx.risk.submit(body, ProposalOrigin.HUMAN, datetime.now(UTC))
+    try:
+        return await ctx.risk.submit(body, ProposalOrigin.HUMAN, datetime.now(UTC))
+    except AccountUnavailable as e:
+        # No usable account data: nothing is evaluated, nothing can be approved.
+        raise HTTPException(409, str(e)) from None
 
 
 @router.get("/decisions")

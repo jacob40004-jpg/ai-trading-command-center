@@ -1,7 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type {
+  AccountProfile,
   AccountResponse,
+  BridgeStatus,
+  BrokerAccount,
+  BrokerPosition,
+  JournalAnalytics,
+  JournalTrade,
+  Violation,
   BarsResponse,
   ChainResponse,
   DecisionLogEntry,
@@ -59,6 +66,26 @@ export const api = {
   decisions: (limit = 25) => request<DecisionLogEntry[]>(`/api/risk/decisions?limit=${limit}`),
   evaluate: (body: ProposalInput) =>
     request<EvaluationResult>("/api/risk/evaluate", { method: "POST", body: JSON.stringify(body) }),
+  profiles: () => request<{ active_risk_profile: string; profiles: AccountProfile[] }>("/api/accounts/profiles"),
+  trades: (profileId: string) => request<JournalTrade[]>(`/api/journal/trades?profile_id=${profileId}`),
+  analytics: (profileId: string) => request<JournalAnalytics>(`/api/journal/analytics?profile_id=${profileId}`),
+  violations: (profileId: string) => request<Violation[]>(`/api/journal/violations?profile_id=${profileId}`),
+  logTrade: (body: unknown) =>
+    request<JournalTrade>("/api/journal/trades", { method: "POST", body: JSON.stringify(body) }),
+  closeTrade: (tradeId: string, body: unknown) =>
+    request<JournalTrade>(`/api/journal/trades/${tradeId}/close`, { method: "POST", body: JSON.stringify(body) }),
+  brokerAccount: (profileId: string) => request<BrokerAccount>(`/api/broker/account?profile_id=${profileId}`),
+  brokerPositions: (profileId: string) =>
+    request<{ profile_id: string; as_of: string | null; age_seconds: number | null; positions: BrokerPosition[] }>(
+      `/api/broker/positions?profile_id=${profileId}`,
+    ),
+  reconciliation: (profileId: string) =>
+    request<{
+      matched: { position_id: string; trade_id: string }[];
+      positions_without_journal_trade: string[];
+      journal_trades_without_position: string[];
+    }>(`/api/broker/reconciliation?profile_id=${profileId}`),
+  bridgeStatus: () => request<BridgeStatus>("/api/bridge/v1/status"),
 };
 
 // ------------------------------------------------------------------ query hooks
@@ -79,6 +106,19 @@ export const useYields = () => useQuery({ queryKey: ["yields"], queryFn: () => a
 export const usePolicy = () => useQuery({ queryKey: ["policy"], queryFn: api.policy, staleTime: Infinity });
 export const useAccount = () => useQuery({ queryKey: ["account"], queryFn: api.account, refetchInterval: 60_000 });
 export const useDecisions = () => useQuery({ queryKey: ["decisions"], queryFn: () => api.decisions(30) });
+export const useProfiles = () => useQuery({ queryKey: ["profiles"], queryFn: api.profiles, staleTime: Infinity });
+export const useTrades = (p: string) => useQuery({ queryKey: ["trades", p], queryFn: () => api.trades(p) });
+export const useAnalytics = (p: string) => useQuery({ queryKey: ["analytics", p], queryFn: () => api.analytics(p) });
+export const useViolations = (p: string) =>
+  useQuery({ queryKey: ["violations", p], queryFn: () => api.violations(p) });
+export const useBrokerAccount = (p: string, enabled: boolean) =>
+  useQuery({ queryKey: ["brokerAccount", p], queryFn: () => api.brokerAccount(p), enabled, refetchInterval: 30_000 });
+export const useBrokerPositions = (p: string, enabled: boolean) =>
+  useQuery({ queryKey: ["brokerPositions", p], queryFn: () => api.brokerPositions(p), enabled });
+export const useReconciliation = (p: string, enabled: boolean) =>
+  useQuery({ queryKey: ["recon", p], queryFn: () => api.reconciliation(p), enabled });
+export const useBridgeStatus = () =>
+  useQuery({ queryKey: ["bridge"], queryFn: api.bridgeStatus, refetchInterval: 30_000 });
 
 // ------------------------------------------------------------------ live stream
 export type StreamState = "connecting" | "live" | "down";

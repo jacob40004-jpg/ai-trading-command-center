@@ -12,16 +12,20 @@ come later. Everything runs locally and binds to `127.0.0.1`.
 > * **AI can't approve trades.** Only the deterministic risk engine can approve a
 >   proposal, against a versioned, fingerprinted policy.
 
-## What works today (milestone 1)
+## What works today (milestones 1–2)
 
 | Area | Details |
 |---|---|
 | Market data | SPX, SPY, VIX, QQQ, IWM quotes; SPX/SPY option chains (IV, greeks, OI, volume) for the next 8 expiries; 1-minute session bars; 5 years of daily bars. Source: Cboe delayed feed (free, ~15 min delay). |
 | Options analytics | ATM IV, expected move (ATM straddle and 1σ from IV), 25Δ skew, put/call OI and volume ratios, term structure. A Black-Scholes-Merton pricer, Greeks and IV solver are included and property-tested. |
-| Macro | FOMC dates (federalreserve.gov) and Treasury yields (FRED). CPI, PPI, NFP and PCE dates come from a manual file, because BLS blocks automated access. Missing coverage is flagged. |
-| Risk engine v1 | 1% max risk per trade, 2% max daily loss, max 3 open positions, no averaging down (SPX/SPY/XSP treated as one exposure group), loss cooldown and consecutive-loss stop, event blackouts, structure validation, data-freshness check, position sizing. |
+| Macro | FOMC dates (federalreserve.gov) and Treasury yields (FRED). CPI, PPI, NFP, PCE and FOMC come from Bigdata.com through the bridge, with consensus and prior values. **Missing or stale calendar coverage rejects proposals (fail-safe).** |
+| Risk engine v1.1 | 1% max risk per trade, 2% max daily loss, max 3 open positions, no averaging down (SPX/SPY/XSP treated as one exposure group), loss cooldown and consecutive-loss stop, event blackouts (fail-safe calendar), structure validation, market- and account-data freshness, position sizing. Policy v2: every field explicit and fingerprinted. |
 | Workstation UI | Dockable dark panels: Market Watch, SPX/SPY chart with expected-move band, Options Chain (click to build), Term Structure, Risk Console (builder, payoff and verdict), Risk Policy, Decision Log, Macro, System. |
 | Audit | Proposals and decisions are stored append-only, with policy fingerprint and input hash. |
+| Connector bridge | A data-only, inbound bridge: a local Claude Code session imports read-only Robinhood account snapshots, positions and orders, plus the Bigdata.com economic calendar (CPI/PPI/NFP/PCE/FOMC with consensus and prior). Payloads are strictly validated, account numbers are masked, and every import is audited. See ADR 0007 and `docs/bridge/claude-bridge-runbook.md`. |
+| Trade journal | Manual (development) and broker-synced (live) trades, with entry and exit market context, order reconciliation, analytics (win rate, expectancy, profit factor, drawdown; by strategy, DTE and underlying) and rule-violation tracking by replaying the risk engine. |
+| Accounts | Development and live profiles are strictly separated. The risk engine can evaluate against the $10k dev profile or the bridge-synced live account, and live evaluation requires a fresh snapshot. |
+| Autonomy roadmap | Stages A–E are designed: signed time-limited approvals, an isolated-executor contract and idempotent order ids. **The current stage is A (read-only), and nothing implements execution.** |
 
 The initial account profile is a **$10,000 development profile** (`config/profiles/dev.yaml`),
 labelled `DEV PROFILE` everywhere. It is not a live account.
@@ -44,14 +48,16 @@ tests need the database.
 
 ## Configuration
 
-* **Risk policy:** `config/risk_policies/default.v1.yaml`. To change a limit, copy the file
-  to `default.v2.yaml`, bump `version`, and set `TCC_RISK_POLICY_FILE`. Editing a loaded
+* **Risk policy:** `config/risk_policies/default.v2.yaml`. To change a limit, copy the file
+  to `default.v3.yaml`, bump `version`, and set `TCC_RISK_POLICY_FILE`. Editing a loaded
   version is refused at startup.
-* **Account profile:** `config/profiles/dev.yaml`, which holds equity, today's P/L, open
-  positions and closed trades.
-* **Economic calendar:** `config/calendars/manual_events.yaml`. Add CPI, PPI, NFP and PCE
-  release times from the BLS and BEA schedules, and declare `covers:` for the types you
-  maintain.
+* **Account profiles:** `config/profiles/dev.yaml` (static $10k development profile) and
+  `robinhood_live.yaml` (filled only by bridge imports). `TCC_ACCOUNT_PROFILE` selects which one
+  the risk engine uses.
+* **Bridge:** set `TCC_BRIDGE_TOKEN` and `TCC_ACCOUNT_HASH_SALT`, then follow
+  `docs/bridge/claude-bridge-runbook.md`.
+* **Economic calendar:** synced from Bigdata.com through the bridge (daily). `config/calendars/manual_events.yaml`
+  remains available for extra events. Declare `covers:` only for the types you maintain.
 
 ## Layout
 

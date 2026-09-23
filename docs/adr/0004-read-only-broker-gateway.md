@@ -19,7 +19,7 @@ Status: accepted (2026-09-23)
   or order route exists.
 * MCP tool error results raise; they are never returned as data.
 
-## Robinhood connectivity status
+## Robinhood connectivity status (superseded by ADR 0007: data-only Claude bridge)
 The Robinhood MCP server is available to Claude sessions as a connector and its read
 path was verified from there (SPY/QQQ/IWM quotes matched Cboe). Whether the backend can
 reach it directly (URL + auth) is unverified; set `TCC_ROBINHOOD_MCP_URL`/`_TOKEN` when

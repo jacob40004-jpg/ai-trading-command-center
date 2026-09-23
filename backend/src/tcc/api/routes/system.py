@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from tcc import __version__
 from tcc.api.deps import Ctx
 from tcc.app.container import broker_status_dict
+from tcc.autonomy.stages import CURRENT_STAGE
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -33,9 +34,16 @@ async def system_status(ctx: Ctx) -> dict[str, Any]:
         "time": datetime.now(UTC),
         "bind": {"host": ctx.settings.host, "port": ctx.settings.port},
         "ingestion": [js.as_dict() for js in ctx.ingestion.status.values()],
-        "calendar_coverage": {t.value: d for t, d in ctx.ingestion.calendar_coverage.items()},
+        "calendar_coverage": [c.model_dump(mode="json") for c in await ctx.bridge_repo.coverage()],
         "broker": broker_status_dict(ctx.broker),
         "account_source": ctx.account_provider.provider_id,
+        "account_profile": {
+            "profile_id": ctx.account_provider.profile.profile_id,
+            "environment": ctx.account_provider.profile.environment.value,
+            "display_name": ctx.account_provider.profile.display_name,
+        },
+        "autonomy_stage": CURRENT_STAGE.value,
+        "bridge_enabled": ctx.bridge.enabled,
         "risk_policy": {
             "policy_id": ctx.policy.policy_id,
             "version": ctx.policy.version,

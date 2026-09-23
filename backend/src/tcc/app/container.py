@@ -5,12 +5,19 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
 import httpx
 
+from tcc.accounts.profiles import ProfileError, ProfileFile, ProfileKind, load_profiles
+from tcc.accounts.providers import BrokerSnapshotAccountProvider, StaticProfileAccountProvider
+from tcc.app.journal_service import JournalService
 from tcc.app.risk_service import RiskService
+from tcc.bridge.service import BridgeConfig, BridgeService
 from tcc.config import Settings
+from tcc.db.bridge_repo import BridgeRepository
+from tcc.db.journal_repo import JournalRepository
 from tcc.db.repository import Repository, make_engine
 from tcc.gateway.connections import open_streamable_http_gateway
 from tcc.gateway.mcp_gateway import GatewayCall, ReadOnlyMcpGateway
@@ -19,7 +26,7 @@ from tcc.ingest.service import Hub, IngestionService
 from tcc.providers.cboe import CboeDelayedProvider
 from tcc.providers.fed_calendar import FedFomcCalendarProvider
 from tcc.providers.fred import FredCsvProvider
-from tcc.providers.local_files import DevProfileAccountProvider, ManualCalendarProvider
+from tcc.providers.local_files import ManualCalendarProvider
 from tcc.risk.policy import RiskPolicy, load_policy
 
 log = logging.getLogger(__name__)
@@ -44,7 +51,12 @@ class AppContext:
     ingestion: IngestionService
     risk: RiskService
     policy: RiskPolicy
-    account_provider: DevProfileAccountProvider
+    account_provider: StaticProfileAccountProvider | BrokerSnapshotAccountProvider
+    profiles: dict[str, ProfileFile]
+    bridge_repo: BridgeRepository
+    journal_repo: JournalRepository
+    journal: JournalService
+    bridge: BridgeService
     broker: BrokerStatus
     broker_gateway: ReadOnlyMcpGateway | None
     _stack: contextlib.AsyncExitStack
@@ -68,9 +80,15 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
 
     cboe = CboeDelayedProvider(http)
     hub = Hub()
+    bridge_repo = BridgeRepository(engine)
+    journal_repo = JournalRepository(engine)
+    profiles = load_profiles(settings.config_path(settings.profiles_dir))
+    if settings.account_profile not in profiles:
+        raise ProfileError(f"TCC_ACCOUNT_PROFILE={settings.account_profile!r} is not a configured profile")
     ingestion = IngestionService(
         settings=settings,
         repo=repo,
+        bridge_repo=bridge_repo,
         hub=hub,
         quotes=cboe,
         chains=cboe,
@@ -81,8 +99,32 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         ],
         series=FredCsvProvider(http),
     )
-    accounts = DevProfileAccountProvider(settings.config_path(settings.account_profile_file))
-    risk = RiskService(repo, accounts, policy, coverage=lambda: ingestion.calendar_coverage)
+    active = profiles[settings.account_profile]
+    accounts: StaticProfileAccountProvider | BrokerSnapshotAccountProvider = (
+        StaticProfileAccountProvider(active)
+        if active.profile.kind == ProfileKind.STATIC
+        else BrokerSnapshotAccountProvider(active.profile, bridge_repo, journal_repo)
+    )
+    risk = RiskService(repo, accounts, policy, coverage=bridge_repo.coverage)
+    journal = JournalService(journal_repo, bridge_repo, repo, profiles, policy)
+
+    async def on_orders(profile_id: str) -> None:
+        await journal.reconcile_orders(profile_id)
+
+    bridge = BridgeService(
+        BridgeConfig(
+            token=settings.bridge_token.get_secret_value() if settings.bridge_token else None,
+            salt=settings.account_hash_salt.get_secret_value().encode()
+            if settings.account_hash_salt
+            else None,
+            max_payload_bytes=settings.bridge_max_payload_bytes,
+            max_capture_age=timedelta(hours=settings.bridge_max_capture_age_hours),
+        ),
+        profiles,
+        bridge_repo,
+        repo,
+        on_orders=on_orders,
+    )
 
     broker = BrokerStatus(configured=bool(settings.robinhood_mcp_url))
     gateway: ReadOnlyMcpGateway | None = None
@@ -130,6 +172,11 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         risk=risk,
         policy=policy,
         account_provider=accounts,
+        profiles=profiles,
+        bridge_repo=bridge_repo,
+        journal_repo=journal_repo,
+        journal=journal,
+        bridge=bridge,
         broker=broker,
         broker_gateway=gateway,
         _stack=stack,

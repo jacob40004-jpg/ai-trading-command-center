@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tcc import __version__
-from tcc.api.routes import macro, market, options, risk, stream, system
+from tcc.api.routes import accounts, bridge, broker, journal, macro, market, options, risk, stream, system
 from tcc.app.container import build_context
 from tcc.config import Settings, get_settings
 
@@ -37,9 +37,20 @@ def create_app(settings: Settings | None = None, *, start_ingestion: bool = True
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type"],  # the bridge token header is not CORS-allowed: browsers cannot import
     )
-    for r in (system.router, market.router, options.router, macro.router, risk.router, stream.router):
+    for r in (
+        system.router,
+        accounts.router,
+        market.router,
+        options.router,
+        macro.router,
+        risk.router,
+        journal.router,
+        broker.router,
+        bridge.router,
+        stream.router,
+    ):
         app.include_router(r)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     return app

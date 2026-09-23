@@ -7,6 +7,8 @@ import pytest
 import respx
 from pydantic import SecretStr
 
+from tcc.accounts.profiles import load_profile_file
+from tcc.accounts.providers import StaticProfileAccountProvider
 from tcc.analytics.chain_metrics import term_structure
 from tcc.domain.calendar import EventType
 from tcc.domain.market import InstrumentType, Timeframe
@@ -23,7 +25,7 @@ from tcc.providers.cboe import (
 )
 from tcc.providers.fed_calendar import fomc_events, parse_fomc_html
 from tcc.providers.fred import parse_fred_csv
-from tcc.providers.local_files import DevProfileAccountProvider, ManualCalendarProvider
+from tcc.providers.local_files import ManualCalendarProvider
 
 FX = Path(__file__).resolve().parents[1] / "fixtures"
 ROOT = Path(__file__).resolve().parents[3]
@@ -171,8 +173,10 @@ async def test_manual_calendar_and_coverage(tmp_path):
 
 
 async def test_dev_profile_is_labelled():
-    acct = await DevProfileAccountProvider(ROOT / "config/profiles/dev.yaml").get_account_state(NOW)
+    pf = load_profile_file(ROOT / "config/profiles/dev.yaml")
+    acct = await StaticProfileAccountProvider(pf).get_account_state(NOW)
     assert acct.source == "dev_profile"
+    assert acct.environment.value == "development" and acct.snapshot_as_of is None
     assert str(acct.equity) == "10000.00"
 
 

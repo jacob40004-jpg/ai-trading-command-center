@@ -53,8 +53,18 @@ ROBINHOOD_READ_ALLOWLIST: frozenset[str] = frozenset(
     }
 )
 
+BIGDATA_READ_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        # connector-bridge use: economic calendar only (bigdata_upload_document is a write)
+        "bigdata_events_calendar",
+    }
+)
+"""Bigdata.com tools the Claude bridge may cite as the origin of imported data."""
+
 _WRITE_VERBS = (
     "place",
+    "upload",
+    "share",
     "cancel",
     "exercise",
     "review",
@@ -109,7 +119,7 @@ def decide(tool_name: str) -> ToolDecision:
 
 
 def _self_check() -> None:
-    bad = sorted(n for n in ROBINHOOD_READ_ALLOWLIST if WRITE_VERB_PATTERN.search(n))
+    bad = sorted(n for n in ROBINHOOD_READ_ALLOWLIST | BIGDATA_READ_ALLOWLIST if WRITE_VERB_PATTERN.search(n))
     if bad:  # pragma: no cover - guarded by tests; fails import if someone edits the allowlist badly
         raise RuntimeError(f"read-only allowlist contains write-like tools: {bad}")
 

@@ -1,6 +1,8 @@
 # Test fixtures
 
 Real provider responses captured on 2026-09-23 (before the US open), trimmed for size.
+(Bridge *schema* tests build their inputs inline: those validate TCC's own import format,
+not a vendor's.)
 They exist so parser tests run offline against *actual* provider formats. They are
 never served by the application as live data.
 
@@ -13,3 +15,4 @@ never served by the application as live data.
 | `fred_DGS10.csv` | fred.stlouisfed.org | header + last 40 rows |
 | `fomc_calendar.html` | federalreserve.gov | first two year sections |
 | `robinhood_equity_quotes.json` | Robinhood MCP `get_equity_quotes` (read-only, market data only, no account data) | SPY, QQQ |
+| `bigdata_economic_calendar.json` | Bigdata.com connector `bigdata_events_calendar` (US, HIGH impact, 2026-09-23..2026-10-31), captured via a Claude session | fields reduced to those the bridge maps |

@@ -32,13 +32,50 @@ function Payoff({ legs, price, strategy, qty, spot }: { legs: ReturnType<typeof 
   );
 }
 
+function LogToJournal({ r }: { r: EvaluationResult }) {
+  const qc = useQueryClient();
+  const s = r.proposal.structure;
+  const m = useMutation({
+    mutationFn: () =>
+      api.logTrade({
+        profile_id: "dev",
+        underlying: s.underlying,
+        strategy_type: s.strategy_type,
+        legs: s.legs.map(({ side, right, strike, expiration }) => ({ side, right, strike, expiration })),
+        quantity: s.quantity,
+        entry_price: s.limit_price,
+        opened_at: new Date().toISOString(),
+        entry_reason: r.proposal.rationale,
+        risk_decision_id: r.decision.decision_id,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["trades"] });
+      void qc.invalidateQueries({ queryKey: ["analytics"] });
+      void qc.invalidateQueries({ queryKey: ["violations"] });
+    },
+  });
+  if (r.decision.account_environment !== "development") return null;
+  return (
+    <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center" }}>
+      <button className="btn" disabled={m.isPending || m.isSuccess} onClick={() => m.mutate()}>
+        {m.isSuccess ? "LOGGED TO DEV JOURNAL" : "LOG AS DEV-PROFILE TRADE"}
+      </button>
+      <span className="faint" style={{ fontSize: 11 }}>
+        journal only (development profile) · linked to this decision · live trades come from the bridge
+      </span>
+      {m.error && <span className="down">{(m.error as Error).message}</span>}
+    </div>
+  );
+}
+
 function Verdict({ r }: { r: EvaluationResult }) {
   const d = r.decision;
   return (
     <div className={`verdict ${d.verdict}`}>
       <h3>{d.verdict === "approved" ? "✓ APPROVED BY RISK ENGINE" : "✕ REJECTED BY RISK ENGINE"}</h3>
       <div className="dim" style={{ fontSize: 11 }}>
-        policy {d.policy_id} v{d.policy_version} · engine {d.engine_version} · account <b>{r.account_source}</b> · decision{" "}
+        policy {d.policy_id} v{d.policy_version} · engine {d.engine_version} · account <b>{d.account_profile_id}</b> (
+        {d.account_environment}) · decision{" "}
         <span className="mono">{d.decision_id.slice(0, 8)}</span>
       </div>
       {d.metrics && (
@@ -64,6 +101,7 @@ function Verdict({ r }: { r: EvaluationResult }) {
           </li>
         ))}
       </ul>
+      <LogToJournal r={r} />
       {d.verdict === "approved" && (
         <div className="note">
           Approval means this proposal passed every deterministic limit at evaluation time. Nothing is sent to any

@@ -17,10 +17,19 @@ from decimal import ROUND_DOWN, Decimal
 
 from tcc.domain.provenance import DataQuality
 from tcc.domain.strategies import StructureMetrics
-from tcc.risk.models import AccountState, MarketContext, RuleOutcome, RuleResult, TradeProposal
+from tcc.risk.models import (
+    AccountEnvironment,
+    AccountState,
+    MarketContext,
+    RuleOutcome,
+    RuleResult,
+    TradeProposal,
+)
 from tcc.risk.policy import RiskPolicy
 
 CENT = Decimal("0.01")
+UNKNOWN = "unknown"
+"""``observed`` marker for a FAIL caused by missing information rather than a breach."""
 
 
 def money(x: Decimal) -> Decimal:
@@ -189,19 +198,27 @@ def no_averaging_down(c: RuleContext) -> RuleResult:
     if c.metrics is None:
         return _r("no_averaging_down", RuleOutcome.SKIPPED, "Bias unknown (invalid structure).")
     group = c.policy.exposure_group(c.proposal.structure.underlying)
-    losers = [
-        p
-        for p in c.account.open_positions
-        if p.underlying.upper() in group and p.bias == c.metrics.bias and p.unrealized_pnl < 0
-    ]
+    same = [p for p in c.account.open_positions if p.underlying.upper() in group and p.bias == c.metrics.bias]
+    unknown = [p for p in same if p.unrealized_pnl is None]
+    losers = [p for p in same if p.unrealized_pnl is not None and p.unrealized_pnl < 0]
+    label = "/".join(sorted(group))
     if losers:
         ids = ",".join(p.position_id for p in losers)
         return _r(
             "no_averaging_down",
             RuleOutcome.FAIL,
-            f"Adding {c.metrics.bias} exposure to {'/'.join(sorted(group))} while same-direction "
-            f"position(s) {ids} are losing is averaging down.",
+            f"Adding {c.metrics.bias} exposure to {label} while same-direction position(s) {ids} "
+            "are losing is averaging down.",
             ids,
+        )
+    if unknown:
+        ids = ",".join(p.position_id for p in unknown)
+        return _r(
+            "no_averaging_down",
+            RuleOutcome.FAIL,
+            f"Cannot verify: unrealized P/L unknown for same-direction {label} position(s) {ids}. "
+            "Failing closed.",
+            UNKNOWN,
         )
     return _r(
         "no_averaging_down", RuleOutcome.PASS, "No losing same-direction position in this exposure group."
@@ -263,19 +280,79 @@ def event_blackout(c: RuleContext) -> RuleResult:
 
 
 def calendar_coverage(c: RuleContext) -> RuleResult:
-    needed = {t for rule in c.policy.event_blackouts for t in rule.event_types}
-    missing = sorted(needed - set(c.market.calendar_coverage))
+    """Blackouts can only be enforced for event types a calendar source actually covers,
+    through the position's expiration, refreshed recently. Missing or stale coverage means
+    the calendar is UNKNOWN; it is never treated as "no events"."""
+    cp = c.policy.calendar
+    needed = c.policy.blackout_event_types()
+    if not needed:
+        return _r("calendar_coverage", RuleOutcome.SKIPPED, "No blackout event types configured.")
+    expiration = c.proposal.structure.expiration
+    max_age = timedelta(hours=cp.max_coverage_age_hours)
+    ok: set[str] = set()
+    stale: set[str] = set()
+    for cov in c.market.calendar_coverage:
+        if cov.event_type not in needed or cov.covered_through < expiration:
+            continue
+        if c.market.now - cov.refreshed_at > max_age:
+            stale.add(cov.event_type.value)
+        else:
+            ok.add(cov.event_type.value)
+    missing = sorted({t.value for t in needed} - ok)
     if missing:
-        outcome = RuleOutcome.FAIL if c.policy.calendar.require_coverage else RuleOutcome.WARN
+        outcome = RuleOutcome.FAIL if cp.require_coverage else RuleOutcome.WARN
+        detail = []
+        stale_only = sorted(set(missing) & stale)
+        absent = sorted(set(missing) - stale)
+        if absent:
+            detail.append("no calendar source covers " + ", ".join(absent) + f" through {expiration}")
+        if stale_only:
+            detail.append(
+                "coverage older than " + f"{cp.max_coverage_age_hours}h for " + ", ".join(stale_only)
+            )
         return _r(
             "calendar_coverage",
             outcome,
-            "Economic calendar has no data source for: "
-            + ", ".join(missing)
-            + ". Blackouts for these events cannot be enforced.",
+            "Economic calendar unknown ("
+            + "; ".join(detail)
+            + "). Event blackouts cannot be verified"
+            + ("; failing safe." if outcome == RuleOutcome.FAIL else "."),
             ",".join(missing),
         )
-    return _r("calendar_coverage", RuleOutcome.PASS, "All blackout event types are covered.")
+    return _r("calendar_coverage", RuleOutcome.PASS, f"Blackout event types covered through {expiration}.")
+
+
+def account_data_fresh(c: RuleContext) -> RuleResult:
+    a = c.account
+    ap = c.policy.account
+    if a.environment == AccountEnvironment.DEVELOPMENT:
+        if not ap.allow_development_profile:
+            return _r(
+                "account_data_fresh", RuleOutcome.FAIL, "Development profiles are not allowed by policy."
+            )
+        return _r(
+            "account_data_fresh",
+            RuleOutcome.WARN,
+            f"Evaluated against DEVELOPMENT profile '{a.profile_id}' ({a.source}), not a live account.",
+        )
+    if a.snapshot_as_of is None:
+        return _r("account_data_fresh", RuleOutcome.FAIL, "Broker account snapshot time unknown.", UNKNOWN)
+    age = (c.market.now - a.snapshot_as_of).total_seconds()
+    if age > ap.max_snapshot_age_seconds:
+        return _r(
+            "account_data_fresh",
+            RuleOutcome.FAIL,
+            f"{a.environment.value} account snapshot is {int(age)}s old; "
+            f"limit {ap.max_snapshot_age_seconds}s. "
+            "Sync the account before evaluating.",
+            int(age),
+            ap.max_snapshot_age_seconds,
+        )
+    return _r(
+        "account_data_fresh",
+        RuleOutcome.PASS,
+        f"{a.environment.value.upper()} account '{a.profile_id}' snapshot {int(age)}s old.",
+    )
 
 
 def market_data_fresh(c: RuleContext) -> RuleResult:
@@ -321,6 +398,7 @@ RULES: tuple[Rule, ...] = (
     event_blackout,
     calendar_coverage,
     market_data_fresh,
+    account_data_fresh,
 )
 
 

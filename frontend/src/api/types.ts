@@ -113,9 +113,20 @@ export interface EconomicEvent {
 }
 
 export interface EventsResponse {
-  events: EconomicEvent[];
-  coverage: Record<string, string | null>;
+  events: (EconomicEvent & {
+    country: string | null;
+    category: string | null;
+    consensus: number | null;
+    prior: number | null;
+    actual: number | null;
+    unit: string | null;
+  })[];
+  coverage: Record<
+    string,
+    { covered: boolean; sources: { source: string; covered_through: string; refreshed_at: string; stale: boolean }[] }
+  >;
   missing_coverage: string[];
+  max_coverage_age_hours: number;
 }
 
 export interface YieldSeries {
@@ -145,7 +156,10 @@ export interface SystemStatus {
   time: string;
   bind: { host: string; port: number };
   ingestion: JobStatus[];
-  calendar_coverage: Record<string, string>;
+  calendar_coverage: { event_type: string; source: string; covered_through: string; refreshed_at: string }[];
+  account_profile: { profile_id: string; environment: AccountEnvironment; display_name: string };
+  autonomy_stage: string;
+  bridge_enabled: boolean;
   broker: {
     mode: "read_only";
     execution: string;
@@ -160,6 +174,8 @@ export interface SystemStatus {
   risk_policy: { policy_id: string; version: number; fingerprint: string };
   data_sources: { id: string; provides: string; quality?: string; key_required: boolean; configured?: boolean }[];
 }
+
+export type AccountEnvironment = "development" | "paper" | "live";
 
 export type StrategyType =
   | "put_credit_spread"
@@ -191,11 +207,26 @@ export interface RiskPolicy {
   revenge_trading: { enabled: boolean; cooldown_minutes_after_loss: number; max_consecutive_losses_per_day: number };
   event_blackouts: EventBlackoutRule[];
   market_data: { max_snapshot_age_seconds: number; allow_delayed_data: boolean };
-  calendar: { require_coverage: boolean };
+  calendar: { require_coverage: boolean; max_coverage_age_hours: number };
+  account: { max_snapshot_age_seconds: number; allow_development_profile: boolean };
+}
+
+export interface AccountProfile {
+  profile_id: string;
+  display_name: string;
+  environment: AccountEnvironment;
+  kind: "static" | "broker_snapshot";
+  broker: string | null;
+  accepts_bridge_sources: string[];
+  expected_account_last4: string | null;
 }
 
 export interface AccountResponse {
+  profile: AccountProfile;
   account: {
+    profile_id: string;
+    environment: AccountEnvironment;
+    snapshot_as_of: string | null;
     as_of: string;
     source: string;
     equity: string;
@@ -267,6 +298,9 @@ export interface RiskDecision {
     remaining_daily_budget: string;
     max_units_allowed: number;
   } | null;
+  account_source: string;
+  account_profile_id: string;
+  account_environment: AccountEnvironment;
   policy_id: string;
   policy_version: number;
   policy_fingerprint: string;
@@ -297,4 +331,146 @@ export interface DecisionLogEntry {
   strategy_type: StrategyType;
   structure: StrategyStructure;
   rationale: string;
+}
+
+// ------------------------------------------------------------------ journal
+export interface JournalLeg {
+  side: "buy" | "sell";
+  right: "call" | "put";
+  strike: string;
+  expiration: string;
+  ratio: number;
+}
+
+export interface JournalTrade {
+  trade_id: string;
+  profile_id: string;
+  environment: AccountEnvironment;
+  origin: "manual" | "broker_sync" | "shadow";
+  status: "open" | "closed" | "needs_review";
+  underlying: string;
+  strategy_type: StrategyType | null;
+  bias: string | null;
+  quantity: number;
+  price_effect: "credit" | "debit" | null;
+  entry_price: string;
+  exit_price: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  max_loss: string | null;
+  max_profit: string | null;
+  realized_pnl: string | null;
+  fees: string;
+  outcome: "win" | "loss" | "scratch" | null;
+  entry_reason: string;
+  exit_reason: string;
+  notes: string;
+  tags: string[];
+  risk_decision_id: string | null;
+  broker_order_refs: string[];
+  review_reason: string | null;
+  legs: JournalLeg[];
+}
+
+export interface Stats {
+  trades: number;
+  wins: number;
+  losses: number;
+  scratches: number;
+  win_rate: string | null;
+  net_pnl: string;
+  gross_profit: string;
+  gross_loss: string;
+  avg_win: string | null;
+  avg_loss: string | null;
+  expectancy: string | null;
+  profit_factor: string | null;
+  largest_win: string | null;
+  largest_loss: string | null;
+  max_drawdown: string;
+}
+
+export interface JournalAnalytics {
+  profile_id: string;
+  environment: AccountEnvironment;
+  overall: Stats;
+  by_strategy: Record<string, Stats>;
+  by_underlying: Record<string, Stats>;
+  by_dte_bucket: Record<string, Stats>;
+  open_trades: number;
+  open_max_loss: string | null;
+  needs_review: number;
+  trades_with_violations: number;
+  pnl_with_violations: string;
+  pnl_without_violations: string;
+}
+
+export interface Violation {
+  id: number;
+  trade_id: string;
+  rule_id: string;
+  kind: "violation" | "process" | "unverifiable";
+  detector: string;
+  message: string;
+  observed: string | null;
+  limit_value: string | null;
+  detected_at: string;
+  underlying: string;
+  strategy_type: string | null;
+  opened_at: string;
+}
+
+// ------------------------------------------------------------------ broker (bridge-synced, read-only)
+export interface BrokerAccount {
+  profile_id: string;
+  environment?: AccountEnvironment;
+  snapshot: {
+    account_label: string;
+    as_of: string;
+    currency: string;
+    equity: string;
+    equity_previous_close: string;
+    cash: string | null;
+    buying_power: string | null;
+    options_buying_power: string | null;
+    source: string;
+    received_at: string;
+  } | null;
+  age_seconds?: number | null;
+  max_age_seconds?: number;
+  fresh: boolean;
+  message?: string;
+}
+
+export interface BrokerPosition {
+  position_id: string;
+  underlying: string;
+  label: string;
+  strategy_type: StrategyType | null;
+  bias: string;
+  quantity: string;
+  max_loss: string | null;
+  defined_risk: boolean;
+  unrealized_pnl: string | null;
+  legs: { side: string; right: string | null; strike: string | null; expiration: string | null; quantity: string }[];
+}
+
+export interface BridgeStatus {
+  enabled: boolean;
+  schema_version: number;
+  direction: string;
+  operations: string[];
+  counts: Record<string, number>;
+  recent: {
+    import_id: string;
+    kind: string;
+    source: string;
+    profile_id: string;
+    environment: string;
+    captured_at: string;
+    received_at: string;
+    record_count: number;
+    account_label: string | null;
+    warnings: string[];
+  }[];
 }

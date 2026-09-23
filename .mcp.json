@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "tcc-bridge": {
+      "command": "uv",
+      "args": ["--directory", "backend", "run", "tcc-bridge-mcp"],
+      "env": {
+        "TCC_API_URL": "http://127.0.0.1:8000",
+        "TCC_BRIDGE_TOKEN": "${TCC_BRIDGE_TOKEN}"
+      }
+    }
+  }
+}

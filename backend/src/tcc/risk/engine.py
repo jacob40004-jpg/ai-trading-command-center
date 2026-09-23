@@ -25,7 +25,7 @@ from tcc.risk.models import (
 from tcc.risk.policy import RiskPolicy
 from tcc.risk.rules import RULES, RuleContext, sizing_guidance
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 _DECISION_NS = uuid.UUID("0b6f3c1e-6a0e-4d1f-9a55-7c1b9b1f0e01")
 
 
@@ -81,6 +81,9 @@ def evaluate(
         results=results,
         metrics=metrics,
         sizing=sizing,
+        account_source=account.source,
+        account_profile_id=account.profile_id,
+        account_environment=account.environment,
         policy_id=policy.policy_id,
         policy_version=policy.version,
         policy_fingerprint=policy.fingerprint,

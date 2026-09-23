@@ -16,8 +16,12 @@
 │ → repo → hub   │ expected move,    │ rules, engine, sizing  │ write-verb denylist, audited        │
 │                │ term, skew, P/C   │ no I/O, no clock, no AI│                                     │
 ├────────────────┴───────────────────┴────────────────────────┴────────────────────────────────────┤
-│ tcc.providers: Cboe delayed · FRED · Fed FOMC · manual calendar · dev account · Alpha Vantage ·   │
-│                Robinhood (via gateway)          — all behind protocols in providers/base.py       │
+│ tcc.providers: Cboe delayed · FRED · Fed FOMC · manual calendar · Alpha Vantage · (Robinhood gw) │
+│ tcc.bridge (INBOUND, data-only): import_account_snapshot · import_positions · import_orders ·     │
+│            import_economic_events  ← local Claude Code session using read-only connector tools    │
+│ tcc.accounts: profiles (development | live) · snapshot account provider · position grouping      │
+│ tcc.journal: trades · order reconciliation · analytics · engine-replay rule violations           │
+│ tcc.autonomy: stages A–E, signed approvals, ExecutionPort (INTERFACES ONLY, stage = A)            │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ tcc.db: PostgreSQL 16 (+TimescaleDB when available). Append-only: risk_decisions, audit_log,      │
 │         risk_policies.                                                                            │
@@ -37,6 +41,18 @@
 AI output is never an approval. Agents will submit proposals through the same
 `RiskService` as a human; only the engine's `RiskDecision` can say "approved".
 
+## Connector bridge (ADR 0007)
+```
+Claude Code (your computer) ──read-only tools──> claude.ai connectors (Robinhood, Bigdata.com)
+        │ typed snapshot + list of tools used
+        ▼
+tcc-bridge MCP (stdio, 5 tools, loopback only) ──HTTP + X-TCC-Bridge-Token──> /api/bridge/v1/import_*
+        ▼
+validate (strict schema, allowlisted tools, profile/env, timestamps) → mask account → store (append-only)
+        → orders reconciled into journal → calendar coverage for fail-safe blackouts
+```
+Nothing flows the other way. TCC holds no broker credentials and has no execution path.
+
 ## Key invariants (enforced by tests)
 1. No broker write tool is reachable (tests/unit/test_broker_read_only.py).
 2. Risk/domain/analytics import no I/O (import-linter).
@@ -44,6 +60,12 @@ AI output is never an approval. Agents will submit proposals through the same
 4. Decisions, audit log and policy versions are append-only (DB triggers).
 5. A loaded policy version cannot change without a version bump.
 6. Every datum has provenance; freshness is judged by `as_of`.
+7. The exact HTTP route manifest is approved in a test. No execution verbs, no PUT/PATCH/DELETE.
+8. The bridge rejects write tools, development profiles, environment mismatches and malicious
+   text, and never stores raw account numbers.
+9. Missing or stale calendar coverage rejects proposals. Stale broker snapshots reject.
+   Unknown P/L fails closed.
+10. `CURRENT_STAGE == READ_ONLY`, and no `ExecutionPort` implementation exists.
 
 ## Request flow: evaluating a proposal
 1. UI builds legs from the chain snapshot; mid credit is a display estimate.

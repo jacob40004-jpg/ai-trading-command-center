@@ -33,6 +33,7 @@ dev = [
 
 [project.scripts]
 tcc = "tcc.cli:main"
+tcc-bridge-mcp = "tcc.bridge.mcp_server:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -96,6 +97,25 @@ forbidden_modules = [
     "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest", "tcc.risk",
     "httpx", "sqlalchemy", "fastapi", "mcp", "asyncpg",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Autonomy interfaces are pure: no broker, network, DB or API access"
+type = "forbidden"
+source_modules = ["tcc.autonomy"]
+forbidden_modules = [
+    "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest", "tcc.bridge", "tcc.app",
+    "httpx", "httpx2", "sqlalchemy", "fastapi", "mcp", "asyncpg",
+]
+
+[[tool.importlinter.contracts]]
+name = "Bridge is inbound-only: no outbound broker or MCP clients"
+type = "forbidden"
+source_modules = ["tcc.bridge"]
+forbidden_modules = [
+    "mcp", "httpx2", "tcc.gateway.connections", "tcc.gateway.mcp_gateway", "tcc.providers.robinhood",
+    "tcc.autonomy.execution_port",
+]
+ignore_imports = ["tcc.bridge.mcp_server -> mcp"]
 
 [[tool.importlinter.contracts]]
 name = "Only the gateway may talk MCP"

@@ -16,7 +16,9 @@ from tcc.domain.provenance import DataQuality
 from tcc.domain.strategies import Bias, LegSide, OptionLeg, StrategyStructure, StrategyType
 from tcc.risk.engine import evaluate
 from tcc.risk.models import (
+    AccountEnvironment,
     AccountState,
+    CalendarCoverage,
     ClosedTrade,
     MarketContext,
     OpenPosition,
@@ -34,9 +36,16 @@ EXP = date(2026, 9, 23)
 ALL_TYPES = list(EventType)
 
 
+def coverage(types=ALL_TYPES, through=date(2026, 12, 31), refreshed=None):
+    return [
+        CalendarCoverage(event_type=t, source="test", covered_through=through, refreshed_at=refreshed or NOW)
+        for t in types
+    ]
+
+
 @pytest.fixture(scope="module")
 def policy() -> RiskPolicy:
-    return load_policy(ROOT / "config/risk_policies/default.v1.yaml")
+    return load_policy(ROOT / "config/risk_policies/default.v2.yaml")
 
 
 def pcs(short: str = "6600", long_: str = "6595", credit: str = "4.20", qty: int = 1, und: str = "SPX"):
@@ -63,7 +72,14 @@ def proposal(structure: StrategyStructure | None = None) -> TradeProposal:
 
 
 def account(**kw) -> AccountState:
-    base = {"as_of": NOW, "source": "dev_profile", "equity": D("10000")}
+    base = {
+        "as_of": NOW,
+        "source": "dev_profile",
+        "profile_id": "dev",
+        "environment": AccountEnvironment.DEVELOPMENT,
+        "snapshot_as_of": None,
+        "equity": D("10000"),
+    }
     base.update(kw)
     return AccountState(**base)
 
@@ -74,7 +90,7 @@ def market(**kw) -> MarketContext:
         "snapshot_as_of": NOW - timedelta(seconds=30),
         "snapshot_quality": DataQuality.REALTIME,
         "events": [],
-        "calendar_coverage": ALL_TYPES,
+        "calendar_coverage": coverage(),
     }
     base.update(kw)
     return MarketContext(**base)
@@ -215,14 +231,105 @@ def test_event_blackout_window_and_hold_through(policy):
     assert outcome(d3, "event_blackout") == RuleOutcome.PASS
 
 
-def test_calendar_coverage_warns_not_fails_by_default(policy):
-    d = evaluate(proposal(), account(), market(calendar_coverage=[EventType.FOMC_DECISION]), policy)
-    assert outcome(d, "calendar_coverage") == RuleOutcome.WARN
-    assert d.verdict == Verdict.APPROVED
-    strict = policy.model_copy(
-        update={"calendar": policy.calendar.model_copy(update={"require_coverage": True})}
+def test_calendar_missing_coverage_fails_safe(policy):
+    # FOMC covered, CPI/PPI/NFP/PCE unknown -> reject (unknown calendar is not "no events")
+    d = evaluate(proposal(), account(), market(calendar_coverage=coverage([EventType.FOMC_DECISION])), policy)
+    assert outcome(d, "calendar_coverage") == RuleOutcome.FAIL
+    assert d.verdict == Verdict.REJECTED
+    assert evaluate(proposal(), account(), market(calendar_coverage=[]), policy).verdict == Verdict.REJECTED
+    # the legacy WARN behaviour is still expressible, but only as an explicit policy choice
+    lenient = policy.model_copy(
+        update={"calendar": policy.calendar.model_copy(update={"require_coverage": False})}
     )
-    assert evaluate(proposal(), account(), market(calendar_coverage=[]), strict).verdict == Verdict.REJECTED
+    w = evaluate(proposal(), account(), market(calendar_coverage=[]), lenient)
+    assert outcome(w, "calendar_coverage") == RuleOutcome.WARN
+
+
+def test_calendar_stale_coverage_fails_safe(policy):
+    old = NOW - timedelta(hours=policy.calendar.max_coverage_age_hours + 1)
+    d = evaluate(proposal(), account(), market(calendar_coverage=coverage(refreshed=old)), policy)
+    assert outcome(d, "calendar_coverage") == RuleOutcome.FAIL
+    assert "older than" in next(r.message for r in d.results if r.rule_id == "calendar_coverage")
+
+
+def test_calendar_coverage_must_reach_expiration(policy):
+    short = coverage(through=EXP - timedelta(days=1))
+    d = evaluate(proposal(), account(), market(calendar_coverage=short), policy)
+    assert outcome(d, "calendar_coverage") == RuleOutcome.FAIL
+
+
+def test_development_profile_is_labelled_never_live(policy):
+    d = evaluate(proposal(), account(), market(), policy)
+    assert d.account_environment == AccountEnvironment.DEVELOPMENT
+    assert outcome(d, "account_data_fresh") == RuleOutcome.WARN
+    assert "DEVELOPMENT" in next(r.message for r in d.results if r.rule_id == "account_data_fresh")
+    strict = policy.model_copy(
+        update={"account": policy.account.model_copy(update={"allow_development_profile": False})}
+    )
+    assert evaluate(proposal(), account(), market(), strict).verdict == Verdict.REJECTED
+
+
+def test_live_account_snapshot_freshness(policy):
+    live = {
+        "source": "robinhood_bridge",
+        "profile_id": "robinhood_live",
+        "environment": AccountEnvironment.LIVE,
+    }
+    fresh = evaluate(
+        proposal(), account(**live, snapshot_as_of=NOW - timedelta(seconds=60)), market(), policy
+    )
+    assert outcome(fresh, "account_data_fresh") == RuleOutcome.PASS
+    assert fresh.verdict == Verdict.APPROVED
+    stale_at = NOW - timedelta(seconds=policy.account.max_snapshot_age_seconds + 1)
+    stale = evaluate(proposal(), account(**live, snapshot_as_of=stale_at), market(), policy)
+    assert outcome(stale, "account_data_fresh") == RuleOutcome.FAIL
+    unknown = evaluate(proposal(), account(**live, snapshot_as_of=None), market(), policy)
+    assert outcome(unknown, "account_data_fresh") == RuleOutcome.FAIL
+
+
+def test_unknown_pnl_fails_closed_for_averaging_down(policy):
+    p = OpenPosition(
+        position_id="p1", underlying="SPY", bias=Bias.BULLISH, max_loss=None, unrealized_pnl=None
+    )
+    d = evaluate(proposal(), account(open_positions=[p]), market(), policy)
+    assert outcome(d, "no_averaging_down") == RuleOutcome.FAIL
+    assert "Cannot verify" in next(r.message for r in d.results if r.rule_id == "no_averaging_down")
+
+
+def test_old_policy_schema_refused():
+    from tcc.risk.policy import PolicySchemaError
+
+    with pytest.raises(PolicySchemaError, match="policy_schema"):
+        load_policy(ROOT / "config/risk_policies/default.v1.yaml")
+
+
+def test_policy_files_have_no_implicit_defaults():
+    """Every RiskPolicy field (and nested section field) must be required, so a code change
+    can never silently reinterpret a stored policy version."""
+    from pydantic import BaseModel
+
+    def check(model: type[BaseModel]) -> None:
+        for name, f in model.model_fields.items():
+            assert f.is_required(), f"{model.__name__}.{name} has a default"
+            ann = f.annotation
+            if isinstance(ann, type) and issubclass(ann, BaseModel):
+                check(ann)
+
+    check(RiskPolicy)
+
+
+def test_user_risk_limits_unchanged(policy):
+    assert policy.max_risk_per_trade_pct == D("1.0")
+    assert policy.max_daily_loss_pct == D("2.0")
+    assert policy.max_open_positions == 3
+
+
+def test_spx_spread_rejected_when_max_loss_exceeds_profile(policy):
+    """SPX stays supported but a standard 5-wide spread (max loss ~$485) cannot fit 1% of $10k."""
+    d = evaluate(proposal(pcs(credit="0.15")), account(), market(), policy)
+    assert outcome(d, "underlying_allowed") == RuleOutcome.PASS
+    assert outcome(d, "max_risk_per_trade") == RuleOutcome.FAIL
+    assert d.verdict == Verdict.REJECTED
 
 
 def test_stale_and_delayed_data(policy):

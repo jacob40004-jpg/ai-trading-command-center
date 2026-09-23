@@ -4,7 +4,10 @@ import { useLiveStream, useQuotes, useStatus } from "./api/client";
 import { useNow } from "./components/common";
 import { etParts } from "./lib/format";
 import { marketSession } from "./lib/session";
+import { AccountPanel } from "./panels/AccountPanel";
 import { DecisionLog } from "./panels/DecisionLog";
+import { Journal } from "./panels/Journal";
+import { JournalAnalyticsPanel } from "./panels/JournalAnalytics";
 import { MacroPanel } from "./panels/MacroPanel";
 import { MarketWatch } from "./panels/MarketWatch";
 import { OptionsChain } from "./panels/OptionsChain";
@@ -26,10 +29,13 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   macro: wrap(MacroPanel),
   system: wrap(SystemHealth),
   decisions: wrap(DecisionLog),
+  journal: wrap(Journal),
+  analytics: wrap(JournalAnalyticsPanel),
+  account: wrap(AccountPanel),
 };
 
 const theme = { name: "tcc", className: "dockview-theme-tcc", colorScheme: "dark" as const, gap: 6 };
-const LAYOUT_KEY = "tcc.layout.v1";
+const LAYOUT_KEY = "tcc.layout.v2";
 
 function onReady(e: DockviewReadyEvent) {
   try {
@@ -52,6 +58,9 @@ function onReady(e: DockviewReadyEvent) {
   add({ id: "decisions", component: "decisions", title: "Decision Log", position: { referencePanel: "risk", direction: "within" } });
   add({ id: "macro", component: "macro", title: "Macro", position: { referencePanel: "chart", direction: "right" } });
   add({ id: "system", component: "system", title: "System", position: { referencePanel: "macro", direction: "within" } });
+  add({ id: "journal", component: "journal", title: "Journal", position: { referencePanel: "macro", direction: "within" } });
+  add({ id: "analytics", component: "analytics", title: "Journal Analytics", position: { referencePanel: "macro", direction: "within" } });
+  add({ id: "account", component: "account", title: "Account & Bridge", position: { referencePanel: "risk", direction: "within" } });
   e.api.getPanel("risk")?.api.setActive();
   e.api.getPanel("chain")?.api.setActive();
   e.api.getPanel("macro")?.api.setActive();
@@ -98,8 +107,14 @@ function TopBar() {
         INGEST {errors ? `${errors} ERROR${errors > 1 ? "S" : ""}` : "OK"}
       </span>
       <span className="chip accent" title="The application has no order execution path">BROKER READ-ONLY</span>
-      <span className="chip warn" title="Risk evaluations use config/profiles/dev.yaml">
-        ACCOUNT {status.data?.account_source === "dev_profile" ? "DEV PROFILE" : (status.data?.account_source ?? "—")}
+      <span
+        className={`chip ${status.data?.account_profile.environment === "live" ? "bad" : "warn"}`}
+        title="Profile the risk engine evaluates against"
+      >
+        ACCOUNT {status.data ? `${status.data.account_profile.environment === "development" ? "DEV" : status.data.account_profile.environment.toUpperCase()} · ${status.data.account_profile.profile_id}` : "—"}
+      </span>
+      <span className="chip accent" title="Autonomy stage A: analysis and risk evaluation only. No execution.">
+        STAGE A · NO EXECUTION
       </span>
       <span className={`chip ${stream === "live" ? "ok" : "bad"}`}>
         <span className={`dot ${stream === "live" ? "pulse" : ""}`} /> {stream === "live" ? "STREAM" : "OFFLINE"}
@@ -115,7 +130,7 @@ export default function App() {
       <TopBar />
       <DockviewReact components={components} onReady={onReady} theme={theme} />
       <footer className="statusbar">
-        <span>No trade execution in this build. AI agents: not yet enabled (Phase 5).</span>
+        <span>Stage A (read-only): no trade execution exists in this build. AI agents: not yet enabled.</span>
         <span style={{ flex: 1 }} />
         {status.data && (
           <span className="mono">

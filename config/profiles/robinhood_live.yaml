@@ -1,0 +1,12 @@
+# Real Robinhood account, READ-ONLY, populated only by the data-only Claude bridge.
+# TCC never holds Robinhood credentials and has no way to send commands to Robinhood.
+profile:
+  profile_id: robinhood_live
+  display_name: "Robinhood (live, read-only)"
+  environment: live
+  kind: broker_snapshot
+  broker: robinhood
+  accepts_bridge_sources: [robinhood_via_claude]
+  # Optional safety pin: last 4 characters of the account number this profile belongs to.
+  # When set, imports for any other account are rejected. Leave null until the first sync.
+  expected_account_last4: null

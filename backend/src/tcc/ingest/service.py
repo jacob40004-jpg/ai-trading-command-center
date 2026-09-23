@@ -11,12 +11,12 @@ import contextlib
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tcc.config import Settings
+from tcc.db.bridge_repo import BridgeRepository
 from tcc.db.repository import Repository
-from tcc.domain.calendar import EventType
 from tcc.domain.market import Timeframe
 from tcc.providers.base import (
     BarsProvider,
@@ -93,7 +93,8 @@ class IngestionService:
     calendars: list[EconomicCalendarProvider]
     series: EconomicSeriesProvider
     status: dict[str, JobStatus] = field(default_factory=dict)
-    calendar_coverage: dict[EventType, date] = field(default_factory=dict)
+    bridge_repo: BridgeRepository | None = None
+    """Where calendar coverage (with refresh time) is persisted for the risk engine."""
     _last_as_of: dict[str, datetime | None] = field(default_factory=dict)
     _tasks: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -140,9 +141,9 @@ class IngestionService:
         return f"{n} intraday bars"
 
     async def refresh_calendar(self) -> str:
-        today = datetime.now(UTC).date()
+        now = datetime.now(UTC)
+        today = now.date()
         start, end = today - timedelta(days=30), today + timedelta(days=120)
-        coverage: dict[EventType, date] = {}
         parts, errors = [], []
         for cal in self.calendars:
             try:
@@ -151,11 +152,11 @@ class IngestionService:
                 errors.append(f"{cal.provider_id}: {e}")
                 continue
             await self.repo.upsert_events(res.events)
-            for t in res.covered_types:
-                if res.covered_through:
-                    coverage[t] = max(coverage.get(t, res.covered_through), res.covered_through)
+            if self.bridge_repo is not None and res.covered_types and res.covered_through:
+                await self.bridge_repo.upsert_coverage(
+                    cal.provider_id, res.covered_types, start, res.covered_through, now
+                )
             parts.append(f"{cal.provider_id}: {len(res.events)} events")
-        self.calendar_coverage = coverage
         if errors:
             raise RuntimeError("; ".join(errors))
         return "; ".join(parts)

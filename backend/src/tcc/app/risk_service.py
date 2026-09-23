@@ -10,17 +10,16 @@ an approval, and every decision is persisted to the append-only decision log.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
-from datetime import date, datetime, timedelta
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from tcc.db.repository import Repository
-from tcc.domain.calendar import EventType
 from tcc.domain.strategies import StrategyStructure
 from tcc.providers.base import AccountProvider
 from tcc.risk.engine import evaluate
-from tcc.risk.models import MarketContext, ProposalOrigin, RiskDecision, TradeProposal
+from tcc.risk.models import CalendarCoverage, MarketContext, ProposalOrigin, RiskDecision, TradeProposal
 from tcc.risk.policy import RiskPolicy
 
 
@@ -49,12 +48,12 @@ class RiskService:
         repo: Repository,
         account_provider: AccountProvider,
         policy: RiskPolicy,
-        coverage: Callable[[], dict[EventType, date]],
+        coverage: Callable[[], Awaitable[list[CalendarCoverage]]],
     ) -> None:
         self._repo = repo
         self._accounts = account_provider
         self.policy = policy
-        self._coverage = coverage  # reads the calendar ingestion job's latest coverage
+        self._coverage = coverage  # persisted calendar coverage (with refresh times)
 
     async def submit(self, inp: ProposalInput, origin: ProposalOrigin, now: datetime) -> EvaluationResult:
         s = inp.structure
@@ -79,13 +78,12 @@ class RiskService:
 
         exp_dt = s.expiration_datetime()
         events = await self._repo.get_events(now - timedelta(days=1), exp_dt + timedelta(days=1))
-        covered = [t for t, through in self._coverage().items() if through >= s.expiration]
         market = MarketContext(
             now=now,
             snapshot_as_of=snap_as_of,
             snapshot_quality=snap_quality,
             events=events,
-            calendar_coverage=sorted(covered),
+            calendar_coverage=await self._coverage(),
         )
         account = await self._accounts.get_account_state(now)
         decision = evaluate(proposal, account, market, self.policy)
