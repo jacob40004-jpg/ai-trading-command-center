@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -17,7 +18,8 @@ from typing import Any
 from tcc.config import Settings
 from tcc.db.bridge_repo import BridgeRepository
 from tcc.db.repository import Repository
-from tcc.domain.market import Timeframe
+from tcc.domain.market import Quote, Timeframe
+from tcc.domain.options import OptionChainSnapshot
 from tcc.providers.base import (
     BarsProvider,
     EconomicCalendarProvider,
@@ -29,7 +31,8 @@ from tcc.providers.base import (
 log = logging.getLogger(__name__)
 
 FRED_SERIES = ("DGS2", "DGS10", "DGS30", "DGS3MO", "T10Y2Y")
-DAILY_BAR_SYMBOLS = ("SPX", "SPY", "VIX", "QQQ", "IWM")
+DAILY_BAR_SYMBOLS = ("SPX", "SPY", "VIX", "QQQ", "IWM", "VIX1D", "VIX9D", "VIX3M", "VIX6M")
+"""VIX-family closes are Cboe's SPX implied-vol indices (1d/9d/30d/3m/6m): vendor IV history."""
 INTRADAY_SYMBOLS = ("SPX", "SPY")
 
 
@@ -95,6 +98,9 @@ class IngestionService:
     status: dict[str, JobStatus] = field(default_factory=dict)
     bridge_repo: BridgeRepository | None = None
     """Where calendar coverage (with refresh time) is persisted for the risk engine."""
+    on_chain: Callable[[uuid.UUID, OptionChainSnapshot], Awaitable[int]] | None = None
+    """Called with each newly stored chain snapshot (records IV observations)."""
+    on_quotes: Callable[[list[Quote]], Awaitable[int]] | None = None
     _last_as_of: dict[str, datetime | None] = field(default_factory=dict)
     _tasks: list[asyncio.Task[None]] = field(default_factory=list)
 
@@ -105,6 +111,11 @@ class IngestionService:
             q for q in quotes if self._changed(f"q:{q.symbol}", q.provenance.as_of or q.provenance.fetched_at)
         ]
         await self.repo.save_quotes(fresh)
+        if fresh and self.on_quotes is not None:
+            try:
+                await self.on_quotes(fresh)
+            except Exception as e:
+                log.warning("iv30 observation recording failed: %s", e)
         self.hub.publish({"type": "quotes", "data": [q.model_dump(mode="json") for q in quotes]})
         return f"{len(quotes)} quotes ({len(fresh)} new)"
 
@@ -115,10 +126,16 @@ class IngestionService:
                 u,
                 max_expiries=self.settings.chain_max_expiries,
                 strike_window_pct=self.settings.chain_strike_window_pct,
+                anchor_days=tuple(self.settings.chain_anchor_days),
             )
             key = f"c:{u}"
             if self._changed(key, chain.provenance.as_of or chain.provenance.fetched_at):
                 snap_id = await self.repo.save_chain(chain)
+                if self.on_chain is not None:
+                    try:
+                        await self.on_chain(snap_id, chain)
+                    except Exception as e:  # analytics must not fail market-data ingestion
+                        log.warning("iv observation recording failed for %s: %s", u, e)
                 self.hub.publish({"type": "chain", "underlying": u, "snapshot_id": str(snap_id)})
                 parts.append(f"{u}: {len(chain.quotes)} contracts")
             else:

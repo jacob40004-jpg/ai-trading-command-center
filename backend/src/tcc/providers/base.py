@@ -39,7 +39,12 @@ class OptionChainProvider(Protocol):
     provider_id: str
 
     async def get_chain(
-        self, underlying: str, *, max_expiries: int, strike_window_pct: float | None
+        self,
+        underlying: str,
+        *,
+        max_expiries: int,
+        strike_window_pct: float | None,
+        anchor_days: tuple[int, ...] = (),
     ) -> OptionChainSnapshot: ...
 
 

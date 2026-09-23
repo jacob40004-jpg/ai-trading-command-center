@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
 from dataclasses import dataclass, field
@@ -13,9 +14,11 @@ import httpx
 from tcc.accounts.profiles import ProfileError, ProfileFile, ProfileKind, load_profiles
 from tcc.accounts.providers import BrokerSnapshotAccountProvider, StaticProfileAccountProvider
 from tcc.app.journal_service import JournalService
+from tcc.app.options_analytics_service import OptionsAnalyticsService
 from tcc.app.risk_service import RiskService
 from tcc.bridge.service import BridgeConfig, BridgeService
 from tcc.config import Settings
+from tcc.db.analytics_repo import AnalyticsRepository
 from tcc.db.bridge_repo import BridgeRepository
 from tcc.db.journal_repo import JournalRepository
 from tcc.db.repository import Repository, make_engine
@@ -57,6 +60,7 @@ class AppContext:
     journal_repo: JournalRepository
     journal: JournalService
     bridge: BridgeService
+    options_analytics: OptionsAnalyticsService
     broker: BrokerStatus
     broker_gateway: ReadOnlyMcpGateway | None
     _stack: contextlib.AsyncExitStack
@@ -85,6 +89,9 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
     profiles = load_profiles(settings.config_path(settings.profiles_dir))
     if settings.account_profile not in profiles:
         raise ProfileError(f"TCC_ACCOUNT_PROFILE={settings.account_profile!r} is not a configured profile")
+    options_analytics = OptionsAnalyticsService(
+        repo, AnalyticsRepository(engine), max_age_seconds=settings.analytics_max_age_seconds
+    )
     ingestion = IngestionService(
         settings=settings,
         repo=repo,
@@ -98,6 +105,8 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
             ManualCalendarProvider(settings.config_path(settings.manual_calendar_file)),
         ],
         series=FredCsvProvider(http),
+        on_chain=options_analytics.on_chain,
+        on_quotes=options_analytics.on_quotes,
     )
     active = profiles[settings.account_profile]
     accounts: StaticProfileAccountProvider | BrokerSnapshotAccountProvider = (
@@ -159,6 +168,23 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         broker.visible_tools = sorted(ROBINHOOD_READ_ALLOWLIST)
 
     if start_ingestion and settings.ingest_enabled:
+
+        async def backfill() -> None:
+            # derive IV observations from snapshots already stored (idempotent, background)
+            try:
+                n = await options_analytics.backfill(list(settings.chain_underlyings))
+                log.info("iv observations backfilled: %d new", n)
+            except Exception as e:  # analytics history must never affect the app
+                log.warning("iv observation backfill failed: %s", e)
+
+        task = asyncio.create_task(backfill())
+
+        async def cancel_backfill() -> None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+
+        stack.push_async_callback(cancel_backfill)
         ingestion.start()
     else:
         ingestion.register_status_only()
@@ -177,6 +203,7 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         journal_repo=journal_repo,
         journal=journal,
         bridge=bridge,
+        options_analytics=options_analytics,
         broker=broker,
         broker_gateway=gateway,
         _stack=stack,

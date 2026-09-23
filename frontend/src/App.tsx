@@ -16,6 +16,7 @@ import { RiskConsole } from "./panels/RiskConsole";
 import { RiskPolicyPanel } from "./panels/RiskPolicy";
 import { SystemHealth } from "./panels/SystemHealth";
 import { TermStructure } from "./panels/TermStructure";
+import { VolAnalytics } from "./panels/VolAnalytics";
 
 const wrap = (C: FunctionComponent): FunctionComponent<IDockviewPanelProps> => () => <C />;
 
@@ -24,6 +25,7 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   chart: wrap(PriceChart),
   chain: wrap(OptionsChain),
   term: wrap(TermStructure),
+  vol: wrap(VolAnalytics),
   risk: wrap(RiskConsole),
   policy: wrap(RiskPolicyPanel),
   macro: wrap(MacroPanel),
@@ -35,7 +37,7 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
 };
 
 const theme = { name: "tcc", className: "dockview-theme-tcc", colorScheme: "dark" as const, gap: 6 };
-const LAYOUT_KEY = "tcc.layout.v2";
+const LAYOUT_KEY = "tcc.layout.v3";
 
 function onReady(e: DockviewReadyEvent) {
   try {
@@ -53,6 +55,7 @@ function onReady(e: DockviewReadyEvent) {
   add({ id: "chart", component: "chart", title: "SPX / SPY", position: { referencePanel: "market", direction: "below" } });
   add({ id: "chain", component: "chain", title: "Options Chain", position: { referencePanel: "market", direction: "right" } });
   add({ id: "term", component: "term", title: "Term Structure", position: { referencePanel: "chain", direction: "within" } });
+  add({ id: "vol", component: "vol", title: "Vol Analytics", position: { referencePanel: "chain", direction: "within" } });
   add({ id: "risk", component: "risk", title: "Risk Console", position: { referencePanel: "chain", direction: "right" } });
   add({ id: "policy", component: "policy", title: "Risk Policy", position: { referencePanel: "risk", direction: "within" } });
   add({ id: "decisions", component: "decisions", title: "Decision Log", position: { referencePanel: "risk", direction: "within" } });

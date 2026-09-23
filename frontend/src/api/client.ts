@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type {
+  OptionsAnalyticsV2,
   AccountProfile,
   AccountResponse,
   BridgeStatus,
@@ -59,6 +60,7 @@ export const api = {
       `/api/options/${underlying}/chain${expiration ? `?expiration=${encodeURIComponent(expiration)}` : ""}`,
     ),
   termStructure: (underlying: string) => request<TermStructureResponse>(`/api/options/${underlying}/term-structure`),
+  optionsAnalytics: (underlying: string) => request<OptionsAnalyticsV2>(`/api/options/${underlying}/analytics`),
   events: (days = 60) => request<EventsResponse>(`/api/macro/events?days=${days}`),
   yields: (days = 365) => request<{ series: YieldSeries[] }>(`/api/macro/yields?days=${days}`),
   policy: () => request<{ policy: RiskPolicy; fingerprint: string }>("/api/risk/policy"),
@@ -101,6 +103,8 @@ export const useChain = (underlying: string, expiration?: string) =>
   useQuery({ queryKey: ["chain", underlying, expiration ?? null], queryFn: () => api.chain(underlying, expiration) });
 export const useTermStructure = (underlying: string) =>
   useQuery({ queryKey: ["term", underlying], queryFn: () => api.termStructure(underlying) });
+export const useOptionsAnalytics = (underlying: string) =>
+  useQuery({ queryKey: ["analytics-v2", underlying], queryFn: () => api.optionsAnalytics(underlying), refetchInterval: 120_000 });
 export const useEvents = () => useQuery({ queryKey: ["events"], queryFn: () => api.events(90), refetchInterval: 300_000 });
 export const useYields = () => useQuery({ queryKey: ["yields"], queryFn: () => api.yields(365), refetchInterval: 3_600_000 });
 export const usePolicy = () => useQuery({ queryKey: ["policy"], queryFn: api.policy, staleTime: Infinity });

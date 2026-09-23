@@ -113,6 +113,26 @@ option_quotes = Table(
     Index("ix_option_quotes_contract", "underlying", "expiration", "strike", "option_right"),
 )
 
+iv_observations = Table(
+    "iv_observations",
+    metadata,
+    Column("id", BigInteger, Identity(), primary_key=True),
+    Column("underlying", String(16), nullable=False),
+    Column("series", String(40), nullable=False),
+    Column("observed_at", DateTime(timezone=True), nullable=False),
+    Column("session_date", Date, nullable=False),
+    Column("value", Double, nullable=False),
+    Column("kind", String(16), nullable=False),
+    Column("method", Text, nullable=False),
+    Column("source", String(64), nullable=False),
+    Column("chain_snapshot_id", UUID(as_uuid=True)),
+    Column("recorded_at", DateTime(timezone=True), nullable=False),
+    UniqueConstraint("underlying", "series", "observed_at", name="uq_iv_observations_series_time"),
+    Index("ix_iv_observations_series_date", "underlying", "series", "session_date"),
+)
+"""Append-only IV history (one row per source observation). Daily series = last observation per
+session date; IV rank/percentile are recomputed from these rows, so they are reproducible."""
+
 bars = Table(
     "bars",
     metadata,
@@ -417,6 +437,7 @@ journal_violations = Table(
 )
 
 APPEND_ONLY_TABLES = (
+    "iv_observations",
     "risk_decisions",
     "audit_log",
     "risk_policies",

@@ -12,16 +12,18 @@ come later. Everything runs locally and binds to `127.0.0.1`.
 > * **AI can't approve trades.** Only the deterministic risk engine can approve a
 >   proposal, against a versioned, fingerprinted policy.
 
-## What works today (milestones 1–2)
+## What works today (milestones 1–3)
 
 | Area | Details |
 |---|---|
 | Market data | SPX, SPY, VIX, QQQ, IWM quotes; SPX/SPY option chains (IV, greeks, OI, volume) for the next 8 expiries; 1-minute session bars; 5 years of daily bars. Source: Cboe delayed feed (free, ~15 min delay). |
 | Options analytics | ATM IV, expected move (ATM straddle and 1σ from IV), 25Δ skew, put/call OI and volume ratios, term structure. A Black-Scholes-Merton pricer, Greeks and IV solver are included and property-tested. |
+| Options Analytics v2 | Labeled values (vendor / internal / estimate / proxy; ok / stale / insufficient history / unavailable). Covers: parity-implied forward, Black-76 internal IV checked against Cboe, 25Δ skew (RR/BF), expected moves (straddle, 1σ, 16Δ range), term structure with forward vols and 30-day constant maturity, IV rank/percentile from stored history (VIX-based, labeled), historical volatility, and a GEX estimate. See ADR 0009. |
 | Macro | FOMC dates (federalreserve.gov) and Treasury yields (FRED). CPI, PPI, NFP, PCE and FOMC come from Bigdata.com through the bridge, with consensus and prior values. **Missing or stale calendar coverage rejects proposals (fail-safe).** |
 | Risk engine v1.1 | 1% max risk per trade, 2% max daily loss, max 3 open positions, no averaging down (SPX/SPY/XSP treated as one exposure group), loss cooldown and consecutive-loss stop, event blackouts (fail-safe calendar), structure validation, market- and account-data freshness, position sizing. Policy v2: every field explicit and fingerprinted. |
 | Workstation UI | Dockable dark panels: Market Watch, SPX/SPY chart with expected-move band, Options Chain (click to build), Term Structure, Risk Console (builder, payoff and verdict), Risk Policy, Decision Log, Macro, System. |
 | Audit | Proposals and decisions are stored append-only, with policy fingerprint and input hash. |
+| Real account sync | The first real read-only Robinhood sync was validated against the broker's own P/L. The journal reproduces Robinhood's FIFO realized P/L exactly, and today's P/L is computed from broker components (ADR 0008). |
 | Connector bridge | A data-only, inbound bridge: a local Claude Code session imports read-only Robinhood account snapshots, positions and orders, plus the Bigdata.com economic calendar (CPI/PPI/NFP/PCE/FOMC with consensus and prior). Payloads are strictly validated, account numbers are masked, and every import is audited. See ADR 0007 and `docs/bridge/claude-bridge-runbook.md`. |
 | Trade journal | Manual (development) and broker-synced (live) trades, with entry and exit market context, order reconciliation, analytics (win rate, expectancy, profit factor, drawdown; by strategy, DTE and underlying) and rule-violation tracking by replaying the risk engine. |
 | Accounts | Development and live profiles are strictly separated. The risk engine can evaluate against the $10k dev profile or the bridge-synced live account, and live evaluation requires a fresh snapshot. |

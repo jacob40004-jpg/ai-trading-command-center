@@ -556,6 +556,7 @@ def test_journal_manual_trade_dev_profile_and_isolation(client, seeded):
         "UPDATE journal_violations SET message = 'x'",
         "DELETE FROM risk_decisions",
         "TRUNCATE audit_log",
+        "TRUNCATE iv_observations",  # statement trigger: fires even on an empty table
     ],
 )
 def test_append_only_tables(client, seeded, stmt):

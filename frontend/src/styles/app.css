@@ -242,3 +242,18 @@ table.chain tr.sel td.strike { background: rgba(56, 217, 240, 0.18); color: var(
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------------------------------------------------------------- analytics v2 value labels */
+.metric { white-space: nowrap; }
+.metric.stale { color: var(--warn); }
+.metric.na { color: var(--text-faint); font-size: 10px; letter-spacing: 0.04em; }
+sup.kind {
+  font-size: 7.5px; font-weight: 700; margin-left: 2px; padding: 0 2px; border-radius: 2px;
+  border: 1px solid currentColor; opacity: 0.85; vertical-align: super; line-height: 1;
+}
+sup.kind.vendor { color: #7aa7ff; }
+sup.kind.internal { color: var(--accent); }
+sup.kind.estimate { color: var(--warn); }
+sup.kind.proxy { color: #c792ea; }
+.legend { font-size: 10px; }
+.note.warn { color: var(--warn); }

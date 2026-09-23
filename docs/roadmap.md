@@ -23,3 +23,10 @@
 | 8 | Stage C shadow trading: record engine-approved agent proposals as hypothetical trades | designed |
 | 9 | Stage D gated execution: preview + explicit confirmation, isolated executor, signed approvals | designed, not built |
 | 10 | Stage E autonomous execution under hard limits | designed, not built |
+
+## Milestone 3 (2026-09-23)
+* First real Robinhood sync validated. Mapping corrected: schema v2, FIFO position lifecycles,
+  and day P/L from components (ADR 0008).
+* Options Analytics v2 (dev items 8–14): IV history, IV rank and percentile, improved expected
+  move, 25Δ skew, term structure, GEX estimate, HV context, vendor-vs-internal comparison, and
+  data-quality labels (ADR 0009).

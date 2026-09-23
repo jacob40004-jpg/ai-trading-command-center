@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     calendar_interval_seconds: int = Field(default=6 * 3600, ge=300)
     chain_max_expiries: int = Field(default=8, ge=1, le=40)
     chain_strike_window_pct: float = Field(default=0.08, gt=0, le=1)
+    chain_anchor_days: list[int] = [30, 60]
+    """Also keep the expiries bracketing these tenors (constant-maturity IV needs them)."""
+    analytics_max_age_seconds: int = Field(default=900, ge=60)
+    """Options analytics older than this are labeled STALE."""
     """Keep strikes within +/- this fraction of spot when storing chains."""
     http_user_agent: str = "ai-trading-command-center/0.1 (personal research; contact: repo owner)"
 

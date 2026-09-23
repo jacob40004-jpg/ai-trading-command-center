@@ -149,6 +149,38 @@ def test_option_chain_and_term_structure(client):
     assert client.get("/api/options/QQQ/chain").status_code == 404  # nothing stored -> 404, not fake data
 
 
+def test_options_analytics_v2(client):
+    r = client.get("/api/options/SPY/analytics")
+    assert r.status_code == 200, r.text
+    a = r.json()
+    assert a["chain_snapshot_id"]
+    kinds = {"vendor", "internal", "estimate", "proxy"}
+    statuses = {"ok", "stale", "insufficient_history", "unavailable"}
+
+    def metrics(obj):
+        if isinstance(obj, dict):
+            if {"value", "kind", "status", "method"} <= obj.keys():
+                yield obj
+            for v in obj.values():
+                yield from metrics(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                yield from metrics(v)
+
+    ms = list(metrics(a))
+    assert len(ms) > 50
+    for m in ms:
+        assert m["kind"] in kinds and m["status"] in statuses and m["method"]
+        if m["status"] in ("unavailable", "insufficient_history"):
+            assert m["value"] is None  # never filled in
+        else:
+            assert m["value"] is not None
+    assert a["gex_total"]["kind"] == "estimate"
+    # the fixture chain is 3 days deep: no 30d constant maturity, stated rather than extrapolated
+    assert a["iv30_internal"]["status"] == "unavailable"
+    assert client.get("/api/options/QQQ/analytics").status_code == 404
+
+
 def test_macro(client):
     ev = client.get("/api/macro/events", params={"days": 365}).json()
     # no calendar source for CPI yet (bridge not run in this test): reported, not invented
@@ -260,6 +292,7 @@ APPROVED_ROUTES = {
     ("GET", "/api/options/{underlying}/expirations"),
     ("GET", "/api/options/{underlying}/chain"),
     ("GET", "/api/options/{underlying}/term-structure"),
+    ("GET", "/api/options/{underlying}/analytics"),
     ("GET", "/api/macro/events"),
     ("GET", "/api/macro/yields"),
     ("GET", "/api/risk/policy"),

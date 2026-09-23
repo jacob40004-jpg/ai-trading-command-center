@@ -481,3 +481,84 @@ export interface BridgeStatus {
     warnings: string[];
   }[];
 }
+
+// ------------------------------------------------------------------ options analytics v2
+export type ValueKind = "vendor" | "internal" | "estimate" | "proxy";
+export type MetricStatus = "ok" | "stale" | "insufficient_history" | "unavailable";
+export interface Metric {
+  value: number | null;
+  kind: ValueKind;
+  status: MetricStatus;
+  source: string;
+  method: string;
+  as_of: string | null;
+  unit: string;
+  note: string | null;
+  inputs: string[];
+}
+export interface ExpiryAnalytics {
+  expiration: string;
+  days: number;
+  root: string;
+  forward: Metric;
+  atm_iv_vendor: Metric;
+  atm_iv_internal: Metric;
+  straddle: Metric;
+  expected_move_straddle_pct: Metric;
+  expected_move_1sd: Metric;
+  range_1sd_low: Metric;
+  range_1sd_high: Metric;
+  range_16d_put_strike: Metric;
+  range_16d_call_strike: Metric;
+  iv_25d_put: Metric;
+  iv_25d_call: Metric;
+  risk_reversal_25d: Metric;
+  butterfly_25d: Metric;
+  skew_25d_normalized: Metric;
+  forward_vol_from_previous: Metric;
+  vendor_vs_internal_iv: Metric;
+  vendor_time_offset_hours: Metric;
+  compare_n: number;
+  compare_within_1pt_pct: number | null;
+}
+export interface RankBlock {
+  series: string;
+  kind: ValueKind;
+  stands_in_for: string | null;
+  current: Metric;
+  iv_rank: Metric;
+  iv_percentile: Metric;
+  observations: number;
+  required: number;
+  window_start: string | null;
+  window_end: string | null;
+  low: number | null;
+  high: number | null;
+}
+export interface OptionsAnalyticsV2 {
+  underlying: string;
+  chain_snapshot_id: string;
+  chain_as_of: string | null;
+  chain_age_seconds: number | null;
+  stale: boolean;
+  spot: Metric;
+  expiries: ExpiryAnalytics[];
+  term_structure_slope: Metric;
+  calendar_arbitrage_flags: string[];
+  iv30_vendor: Metric;
+  iv30_internal: Metric;
+  iv30_vendor_interpolated: Metric;
+  iv_rank: RankBlock[];
+  vendor_term_structure: Metric[];
+  hv: Record<string, Metric>;
+  hv20_percentile_1y: Metric;
+  iv_hv_spread: Metric;
+  gex_total: Metric;
+  gex_call_wall: Metric;
+  gex_put_wall: Metric;
+  gex_zero_gamma: Metric;
+  gex_coverage_pct: Metric;
+  gex_assumptions: string[];
+  gex_by_strike: [number, number][];
+  notes: string[];
+}

@@ -94,3 +94,19 @@ async def term(ctx: Ctx, underlying: str) -> dict[str, Any]:
         "provenance": snap.provenance.model_dump(mode="json"),
         "expiries": [m.model_dump(mode="json") for m in term_structure(snap, datetime.now(UTC))],
     }
+
+
+@router.get("/{underlying}/analytics")
+async def analytics_v2(ctx: Ctx, underlying: str) -> dict[str, Any]:
+    """Options Analytics v2 from the latest STORED snapshot and stored history.
+
+    Every value is labeled vendor / internal / estimate / proxy with a status
+    (ok / stale / insufficient_history / unavailable); nothing is filled in.
+    """
+    u = underlying.upper()
+    if u not in ctx.settings.chain_underlyings:
+        raise HTTPException(404, f"no option chains are ingested for {u}")
+    report = await ctx.options_analytics.report(u, datetime.now(UTC))
+    if report is None:
+        raise HTTPException(404, f"no stored chain snapshot for {u} yet")
+    return report.model_dump(mode="json")

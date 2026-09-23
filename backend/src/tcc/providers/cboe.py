@@ -12,7 +12,7 @@ polling intervals default to >= 30s and responses are cached briefly.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -29,7 +29,7 @@ PROVIDER_ID = "cboe_delayed"
 DELAY_SECONDS = 15 * 60
 
 # Canonical symbol -> Cboe feed symbol (indexes are prefixed with "_").
-_INDEXES = {"SPX", "VIX", "NDX", "RUT", "DJX", "XSP", "VIX9D", "VIX3M", "VVIX", "SKEW"}
+_INDEXES = {"SPX", "VIX", "NDX", "RUT", "DJX", "XSP", "VIX1D", "VIX9D", "VIX3M", "VIX6M", "VVIX", "SKEW"}
 _ETFS = {"SPY", "QQQ", "IWM", "DIA", "TLT", "GLD"}
 
 
@@ -121,7 +121,11 @@ def parse_chain(
     max_expiries: int,
     strike_window_pct: float | None,
     today: date,
+    anchor_days: tuple[int, ...] = (),
 ) -> OptionChainSnapshot:
+    """Keeps the first ``max_expiries`` expiries plus, for each ``anchor_days`` tenor, the
+    expiries immediately before and after it (so constant-maturity IV can be interpolated,
+    never extrapolated)."""
     d = payload.get("data")
     if not isinstance(d, dict) or not isinstance(d.get("options"), list):
         raise ProviderError(f"cboe: unexpected chain payload for {underlying}")
@@ -156,8 +160,13 @@ def parse_chain(
                 vega=_num(row.get("vega")) if _nz(row.get("iv")) else None,
             )
         )
-    expiries = sorted({q.contract.expiration for q in parsed})[:max_expiries]
-    keep = set(expiries)
+    all_exp = sorted({q.contract.expiration for q in parsed})
+    keep = set(all_exp[:max_expiries])
+    for days in anchor_days:
+        target = today + timedelta(days=days)
+        before = [e for e in all_exp if e <= target]
+        after = [e for e in all_exp if e >= target]
+        keep.update(x for x in (before[-1] if before else None, after[0] if after else None) if x)
     quotes = [q for q in parsed if q.contract.expiration in keep]
     return OptionChainSnapshot(
         underlying=underlying.upper(),
@@ -254,7 +263,12 @@ class CboeDelayedProvider:
         return out
 
     async def get_chain(
-        self, underlying: str, *, max_expiries: int, strike_window_pct: float | None
+        self,
+        underlying: str,
+        *,
+        max_expiries: int,
+        strike_window_pct: float | None,
+        anchor_days: tuple[int, ...] = (),
     ) -> OptionChainSnapshot:
         payload = await self._get(f"options/{feed_symbol(underlying)}.json")
         now = datetime.now(UTC)
@@ -265,6 +279,7 @@ class CboeDelayedProvider:
             max_expiries=max_expiries,
             strike_window_pct=strike_window_pct,
             today=now.astimezone(NY).date(),
+            anchor_days=anchor_days,
         )
 
     async def get_bars(self, symbol: str, timeframe: Timeframe, *, start: date | None = None) -> BarSeries:
