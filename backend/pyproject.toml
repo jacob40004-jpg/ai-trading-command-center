@@ -85,7 +85,7 @@ name = "Risk engine is pure: no I/O, no providers, no DB, no API, no agents"
 type = "forbidden"
 source_modules = ["tcc.risk"]
 forbidden_modules = [
-    "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest",
+    "tcc.api", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest", "tcc.agents",
     "httpx", "sqlalchemy", "fastapi", "mcp", "asyncpg",
 ]
 
@@ -118,8 +118,29 @@ forbidden_modules = [
 ignore_imports = ["tcc.bridge.mcp_server -> mcp"]
 
 [[tool.importlinter.contracts]]
+name = "Agents are advisory: no DB, broker, bridge, engine internals or execution port; HTTP only in the LLM adapter"
+type = "forbidden"
+source_modules = ["tcc.agents"]
+forbidden_modules = [
+    "tcc.api", "tcc.app", "tcc.db", "tcc.providers", "tcc.gateway", "tcc.ingest", "tcc.bridge",
+    "tcc.risk.engine", "tcc.risk.rules", "tcc.autonomy",
+    "httpx", "httpx2", "sqlalchemy", "fastapi", "mcp", "asyncpg",
+]
+ignore_imports = ["tcc.agents.llm_anthropic -> httpx"]
+
+[[tool.importlinter.contracts]]
+name = "The orchestrator reaches the engine only through RiskService and never the broker"
+type = "forbidden"
+source_modules = ["tcc.app.agent_service", "tcc.app.agent_facts"]
+forbidden_modules = [
+    "tcc.risk.engine", "tcc.risk.rules", "tcc.gateway", "tcc.bridge", "tcc.providers.robinhood",
+    "tcc.autonomy.execution_port", "tcc.autonomy.approval", "mcp", "httpx2",
+]
+allow_indirect_imports = true  # RiskService itself calls the engine
+
+[[tool.importlinter.contracts]]
 name = "Only the gateway may talk MCP"
 type = "forbidden"
-source_modules = ["tcc.api", "tcc.ingest", "tcc.db", "tcc.analytics", "tcc.domain", "tcc.risk", "tcc.providers", "tcc.privacy"]
+source_modules = ["tcc.api", "tcc.ingest", "tcc.db", "tcc.analytics", "tcc.domain", "tcc.risk", "tcc.providers", "tcc.privacy", "tcc.agents"]
 forbidden_modules = ["mcp", "httpx2"]
 allow_indirect_imports = true  # they may use the gateway, which wraps mcp; never mcp directly

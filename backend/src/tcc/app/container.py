@@ -13,11 +13,15 @@ import httpx
 
 from tcc.accounts.profiles import ProfileError, ProfileFile, ProfileKind, load_profiles
 from tcc.accounts.providers import BrokerSnapshotAccountProvider, StaticProfileAccountProvider
+from tcc.agents.llm_anthropic import AnthropicClient
+from tcc.app.agent_service import AgentOrchestrator, load_agents_config
 from tcc.app.journal_service import JournalService
 from tcc.app.options_analytics_service import OptionsAnalyticsService
 from tcc.app.risk_service import RiskService
+from tcc.autonomy.stages import CURRENT_STAGE
 from tcc.bridge.service import BridgeConfig, BridgeService
 from tcc.config import Settings
+from tcc.db.agent_repo import AgentRepository
 from tcc.db.analytics_repo import AnalyticsRepository
 from tcc.db.bridge_repo import BridgeRepository
 from tcc.db.journal_repo import JournalRepository
@@ -61,6 +65,7 @@ class AppContext:
     journal: JournalService
     bridge: BridgeService
     options_analytics: OptionsAnalyticsService
+    agents: AgentOrchestrator
     broker: BrokerStatus
     broker_gateway: ReadOnlyMcpGateway | None
     _stack: contextlib.AsyncExitStack
@@ -135,6 +140,21 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         on_orders=on_orders,
     )
 
+    key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
+    agents = AgentOrchestrator(
+        repo=repo,
+        agents=AgentRepository(engine),
+        bridge=bridge_repo,
+        risk=risk,
+        analytics=options_analytics,
+        accounts=accounts,
+        policy=policy,
+        llm=AnthropicClient(http, key, settings.anthropic_api_url) if key else None,
+        config=load_agents_config(settings.config_path(settings.agents_config_file)),
+        stage=CURRENT_STAGE,
+        disabled_reason=None if key else "TCC_ANTHROPIC_API_KEY is not set: agents are disabled",
+    )
+
     broker = BrokerStatus(configured=bool(settings.robinhood_mcp_url))
     gateway: ReadOnlyMcpGateway | None = None
     if settings.robinhood_mcp_url:
@@ -204,6 +224,7 @@ async def build_context(settings: Settings, *, start_ingestion: bool) -> AppCont
         journal=journal,
         bridge=bridge,
         options_analytics=options_analytics,
+        agents=agents,
         broker=broker,
         broker_gateway=gateway,
         _stack=stack,

@@ -562,3 +562,42 @@ export interface OptionsAnalyticsV2 {
   gex_by_strike: [number, number][];
   notes: string[];
 }
+
+// ------------------------------------------------------------------ stage B agents (advisory)
+export interface AgentStatus {
+  stage: string;
+  llm_configured: boolean;
+  disabled_reason: string | null;
+  analysis_enabled: boolean;
+  proposals_enabled: boolean;
+  config_version: number;
+  agents: Record<string, { model: string; max_output_tokens: number; enabled: boolean }>;
+  execution: string;
+}
+export interface AgentRun {
+  run_id: string;
+  started_at: string;
+  finished_at: string;
+  mode: "analysis" | "proposal" | "explain";
+  underlying: string;
+  stage: string;
+  status: string;
+  verdict: string | null;
+  decision_id: string | null;
+  totals: { llm_calls: number; cache_hits: number; tokens: number; latency_ms: number; cost_usd: string | null; cost_note?: string | null; steps?: { agent: string; status: string }[] };
+  summary: Record<string, unknown>;
+  error: string | null;
+}
+export interface AgentStep {
+  step_id: string;
+  agent: string;
+  prompt_version: string;
+  model_requested: string | null;
+  model_returned: string | null;
+  status: string;
+  reasons: string[];
+  usage: Record<string, number>;
+  cost_usd: string | null;
+  latency_ms: number | null;
+  cached_from: string | null;
+}

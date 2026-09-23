@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     chain_anchor_days: list[int] = [30, 60]
     """Also keep the expiries bracketing these tenors (constant-maturity IV needs them)."""
     analytics_max_age_seconds: int = Field(default=900, ge=60)
+    # --- Stage B agents (advisory; disabled without a key) ---
+    anthropic_api_key: SecretStr | None = None
+    """TCC's own Anthropic API key (env TCC_ANTHROPIC_API_KEY). Never the Claude Code session's."""
+    anthropic_api_url: str = "https://api.anthropic.com/v1/messages"
+    agents_config_file: str = "agents/agents.v1.yaml"
     """Options analytics older than this are labeled STALE."""
     """Keep strikes within +/- this fraction of spot when storing chains."""
     http_user_agent: str = "ai-trading-command-center/0.1 (personal research; contact: repo owner)"

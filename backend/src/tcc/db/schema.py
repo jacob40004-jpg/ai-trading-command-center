@@ -436,7 +436,59 @@ journal_violations = Table(
     UniqueConstraint("trade_id", "rule_id", "detector", "policy_version", name="uq_journal_violations_key"),
 )
 
+# ---------------------------------------------------------------- AI agents (stage B, advisory)
+agent_steps = Table(
+    "agent_steps",
+    metadata,
+    Column("step_id", UUID(as_uuid=True), primary_key=True),
+    Column("run_id", UUID(as_uuid=True), nullable=False),
+    Column("agent", String(32), nullable=False),
+    Column("agent_version", String(16), nullable=False),
+    Column("prompt_version", String(40), nullable=False),
+    Column("model_requested", String(64)),
+    Column("model_returned", String(64)),
+    Column("input_digest", String(64), nullable=False),
+    Column("cache_key", String(64), nullable=False),
+    Column("cached_from", UUID(as_uuid=True)),
+    Column("status", String(16), nullable=False),
+    Column("reasons", JSONB, nullable=False),
+    Column("output", JSONB),
+    Column("usage", JSONB, nullable=False),
+    Column("cost_usd", Numeric(12, 6)),
+    Column("latency_ms", Integer),
+    Column("created_at", DateTime(timezone=True), nullable=False),
+    Index("ix_agent_steps_run", "run_id"),
+    Index("ix_agent_steps_cache", "cache_key", "created_at"),
+)
+"""One row per agent call (or cache hit / skip): prompt+model versions, usage, cost, latency."""
+
+agent_runs = Table(
+    "agent_runs",
+    metadata,
+    Column("run_id", UUID(as_uuid=True), primary_key=True),
+    Column("started_at", DateTime(timezone=True), nullable=False),
+    Column("finished_at", DateTime(timezone=True), nullable=False),
+    Column("mode", String(16), nullable=False),
+    Column("underlying", String(16), nullable=False),
+    Column("stage", String(32), nullable=False),
+    Column("status", String(24), nullable=False),
+    Column("requested_by", String(64), nullable=False),
+    Column("config_version", Integer, nullable=False),
+    Column("pack_digest", String(64)),
+    Column("pack_refs", JSONB, nullable=False),
+    Column("proposal_id", UUID(as_uuid=True)),
+    Column("decision_id", UUID(as_uuid=True)),
+    Column("verdict", String(16)),
+    Column("totals", JSONB, nullable=False),
+    Column("summary", JSONB, nullable=False),
+    Column("error", Text),
+    Index("ix_agent_runs_started", "started_at"),
+)
+"""Written once when a run finishes (append-only)."""
+
 APPEND_ONLY_TABLES = (
+    "agent_steps",
+    "agent_runs",
     "iv_observations",
     "risk_decisions",
     "audit_log",

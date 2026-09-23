@@ -25,7 +25,11 @@ Guidance for AI coding sessions working in this repository.
    may implement `ExecutionPort`. Advancing a stage needs a reviewed change plus a new ADR
    (see ADR 0007). Every new HTTP route must be added to `APPROVED_ROUTES` in
    `tests/integration/test_api.py`.
-9. **Never mix environments.** An account's environment comes from its profile, never from a
+9. **Agents are advisory.** An agent gets exactly one tool (its output schema). Never give an
+   agent broker/MCP tools, never add verdict, approval, policy or limit fields to agent schemas,
+   and never let agent output reach the engine except through `RiskService.submit`. Invalid
+   outputs are rejected, not repaired. Proposal runs stay gated by the autonomy stage (ADR 0010).
+10. **Never mix environments.** An account's environment comes from its profile, never from a
    caller. Development profiles can't receive imports, and journal analytics are per profile.
 
 When running the bridge sync, follow `.claude/skills/tcc-bridge-sync/SKILL.md`: read-only

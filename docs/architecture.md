@@ -3,13 +3,15 @@
 ```
 ┌──────────────────────── Frontend workstation (Vite + React, 127.0.0.1:5173) ───────────────────────┐
 │ Market Watch · SPX/SPY chart (+expected-move band) · Options Chain · Term Structure · Risk Console │
-│ Risk Policy · Decision Log · Macro calendar + yields · System health        (dockable, dark theme) │
+│ Vol Analytics · AI Agents · Journal · Account & Bridge · Risk Policy · Decision Log · Macro · System│
 └──────────────── REST /api/*  +  WebSocket /ws/stream  (proxied to 127.0.0.1:8000) ─────────────────┘
                                              │
 ┌────────────────────────────── FastAPI (tcc.api) ─────────────────────────────────────────────────┐
 │ routes: system · market · options · macro · risk · stream        (GET + one POST: risk/evaluate)  │
 ├──────────────────────── application services (tcc.app) ──────────────────────────────────────────┤
 │ RiskService.submit(): assembles clock/account/market/events server-side → risk engine → persist  │
+│ OptionsAnalyticsService (stored inputs → labeled Metrics, IV history) · JournalService (FIFO)     │
+│ AgentOrchestrator: evidence pack → specialists → strategist → RiskService.submit → explanation    │
 ├────────────────┬───────────────────┬────────────────────────┬────────────────────────────────────┤
 │ tcc.ingest     │ tcc.analytics     │ tcc.risk (PURE)        │ tcc.gateway (only MCP importer)     │
 │ scheduled jobs │ BSM greeks / IV,  │ policy (versioned),    │ ReadOnlyMcpGateway: allowlist +     │
@@ -21,6 +23,7 @@
 │            import_economic_events  ← local Claude Code session using read-only connector tools    │
 │ tcc.accounts: profiles (development | live) · snapshot account provider · position grouping      │
 │ tcc.journal: trades · order reconciliation · analytics · engine-replay rule violations           │
+│ tcc.agents (advisory): strict schemas, evidence ids, validator, LLM port + Anthropic adapter       │
 │ tcc.autonomy: stages A–E, signed approvals, ExecutionPort (INTERFACES ONLY, stage = A)            │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ tcc.db: PostgreSQL 16 (+TimescaleDB when available). Append-only: risk_decisions, audit_log,      │
@@ -30,16 +33,18 @@
 
 ## Deterministic code vs AI
 
-| Deterministic (tested; authoritative) | AI (advisory; Phase 5+) |
+| Deterministic (tested; authoritative) | AI (advisory; Stage B, ADR 0010) |
 |---|---|
-| Greeks, IV, expected move, skew, term structure, P/C ratios, GEX (Phase 3) | Interpreting regime and narrative |
+| Greeks, IV (Black-76 on the parity forward), expected move, skew, term structure, IV rank, HV, GEX estimate (ADR 0009) | Interpreting regime and narrative |
 | Strategy structure validation, max loss/profit, breakevens | Confluence / conflict between signals |
 | Every risk rule and the verdict; position sizing | Candidate trade proposals + rationale |
 | Event blackouts, data freshness | News relevance and impact |
 | Journal statistics, rule-violation detection | Journal reflection, research hypotheses |
 
-AI output is never an approval. Agents will submit proposals through the same
-`RiskService` as a human; only the engine's `RiskDecision` can say "approved".
+AI output is never an approval. Agents cite fact ids from an evidence pack instead of producing
+numbers. A proposal's economics are recomputed and must match. It then goes through the same
+`RiskService.submit` as a human's proposal, and only the engine's `RiskDecision` can say
+"approved". Proposal runs are gated by the autonomy stage (still A).
 
 ## Connector bridge (ADR 0007)
 ```
@@ -66,6 +71,10 @@ Nothing flows the other way. TCC holds no broker credentials and has no executio
 9. Missing or stale calendar coverage rejects proposals. Stale broker snapshots reject.
    Unknown P/L fails closed.
 10. `CURRENT_STAGE == READ_ONLY`, and no `ExecutionPort` implementation exists.
+11. Agents get one tool (their output schema), cannot import broker, DB or engine internals, and
+    their outputs are rejected on any schema or evidence violation (ADR 0010).
+12. Analytics values carry kind and status; unavailable or insufficient values carry no number
+    (ADR 0009).
 
 ## Request flow: evaluating a proposal
 1. UI builds legs from the chain snapshot; mid credit is a display estimate.

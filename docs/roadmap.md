@@ -30,3 +30,4 @@
 * Options Analytics v2 (dev items 8–14): IV history, IV rank and percentile, improved expected
   move, 25Δ skew, term structure, GEX estimate, HV context, vendor-vs-internal comparison, and
   data-quality labels (ADR 0009).
+* Stage B agent architecture: advisory and proposal-only; proposal runs gated until the stage is advanced (ADR 0010).

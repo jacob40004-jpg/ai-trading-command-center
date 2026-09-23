@@ -383,35 +383,40 @@ class Repository:
                 .on_conflict_do_nothing()  # identical inputs -> identical decision id
             )
 
-    async def recent_decisions(self, limit: int = 50) -> list[dict[str, Any]]:
+    @staticmethod
+    def _decision_select() -> Any:
         d, p = s.risk_decisions, s.trade_proposals
-        stmt = (
-            select(
-                d.c.decision_id,
-                d.c.verdict,
-                d.c.results,
-                d.c.metrics,
-                d.c.sizing,
-                d.c.account_source,
-                d.c.account_profile_id,
-                d.c.account_environment,
-                d.c.policy_id,
-                d.c.policy_version,
-                d.c.evaluated_at,
-                p.c.proposal_id,
-                p.c.origin,
-                p.c.origin_detail,
-                p.c.underlying,
-                p.c.strategy_type,
-                p.c.structure,
-                p.c.rationale,
-            )
-            .join(p, p.c.proposal_id == d.c.proposal_id)
-            .order_by(d.c.recorded_at.desc())
-            .limit(limit)
-        )
+        return select(
+            d.c.decision_id,
+            d.c.verdict,
+            d.c.results,
+            d.c.metrics,
+            d.c.sizing,
+            d.c.account_source,
+            d.c.account_profile_id,
+            d.c.account_environment,
+            d.c.policy_id,
+            d.c.policy_version,
+            d.c.evaluated_at,
+            p.c.proposal_id,
+            p.c.origin,
+            p.c.origin_detail,
+            p.c.underlying,
+            p.c.strategy_type,
+            p.c.structure,
+            p.c.rationale,
+        ).join(p, p.c.proposal_id == d.c.proposal_id)
+
+    async def recent_decisions(self, limit: int = 50) -> list[dict[str, Any]]:
+        stmt = self._decision_select().order_by(s.risk_decisions.c.recorded_at.desc()).limit(limit)
         async with self.engine.connect() as conn:
             return [dict(r._mapping) for r in (await conn.execute(stmt)).all()]
+
+    async def decision_row(self, decision_id: uuid.UUID) -> dict[str, Any] | None:
+        stmt = self._decision_select().where(s.risk_decisions.c.decision_id == decision_id)
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(stmt)).first()
+        return dict(row._mapping) if row else None
 
     # ---------------------------------------------------------------- audit
     async def audit(self, actor: str, action: str, detail: dict[str, Any]) -> None:

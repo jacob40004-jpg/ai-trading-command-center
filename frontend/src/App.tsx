@@ -17,6 +17,7 @@ import { RiskPolicyPanel } from "./panels/RiskPolicy";
 import { SystemHealth } from "./panels/SystemHealth";
 import { TermStructure } from "./panels/TermStructure";
 import { VolAnalytics } from "./panels/VolAnalytics";
+import { AgentsPanel } from "./panels/AgentsPanel";
 
 const wrap = (C: FunctionComponent): FunctionComponent<IDockviewPanelProps> => () => <C />;
 
@@ -26,6 +27,7 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   chain: wrap(OptionsChain),
   term: wrap(TermStructure),
   vol: wrap(VolAnalytics),
+  agents: wrap(AgentsPanel),
   risk: wrap(RiskConsole),
   policy: wrap(RiskPolicyPanel),
   macro: wrap(MacroPanel),
@@ -37,7 +39,7 @@ const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {
 };
 
 const theme = { name: "tcc", className: "dockview-theme-tcc", colorScheme: "dark" as const, gap: 6 };
-const LAYOUT_KEY = "tcc.layout.v3";
+const LAYOUT_KEY = "tcc.layout.v4";
 
 function onReady(e: DockviewReadyEvent) {
   try {
@@ -64,6 +66,7 @@ function onReady(e: DockviewReadyEvent) {
   add({ id: "journal", component: "journal", title: "Journal", position: { referencePanel: "macro", direction: "within" } });
   add({ id: "analytics", component: "analytics", title: "Journal Analytics", position: { referencePanel: "macro", direction: "within" } });
   add({ id: "account", component: "account", title: "Account & Bridge", position: { referencePanel: "risk", direction: "within" } });
+  add({ id: "agents", component: "agents", title: "AI Agents", position: { referencePanel: "risk", direction: "within" } });
   e.api.getPanel("risk")?.api.setActive();
   e.api.getPanel("chain")?.api.setActive();
   e.api.getPanel("macro")?.api.setActive();

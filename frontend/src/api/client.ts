@@ -1,6 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type {
+  AgentRun,
+  AgentStatus,
+  AgentStep,
   OptionsAnalyticsV2,
   AccountProfile,
   AccountResponse,
@@ -60,6 +63,11 @@ export const api = {
       `/api/options/${underlying}/chain${expiration ? `?expiration=${encodeURIComponent(expiration)}` : ""}`,
     ),
   termStructure: (underlying: string) => request<TermStructureResponse>(`/api/options/${underlying}/term-structure`),
+  agentStatus: () => request<AgentStatus>("/api/agents/status"),
+  agentRuns: () => request<AgentRun[]>("/api/agents/runs?limit=20"),
+  agentRun: (id: string) => request<{ run: AgentRun; steps: AgentStep[] }>(`/api/agents/runs/${id}`),
+  startAgentRun: (underlying: string, mode: "analysis" | "proposal") =>
+    request<AgentRun>("/api/agents/runs", { method: "POST", body: JSON.stringify({ underlying, mode }) }),
   optionsAnalytics: (underlying: string) => request<OptionsAnalyticsV2>(`/api/options/${underlying}/analytics`),
   events: (days = 60) => request<EventsResponse>(`/api/macro/events?days=${days}`),
   yields: (days = 365) => request<{ series: YieldSeries[] }>(`/api/macro/yields?days=${days}`),
@@ -103,6 +111,10 @@ export const useChain = (underlying: string, expiration?: string) =>
   useQuery({ queryKey: ["chain", underlying, expiration ?? null], queryFn: () => api.chain(underlying, expiration) });
 export const useTermStructure = (underlying: string) =>
   useQuery({ queryKey: ["term", underlying], queryFn: () => api.termStructure(underlying) });
+export const useAgentStatus = () => useQuery({ queryKey: ["agent-status"], queryFn: api.agentStatus, refetchInterval: 60_000 });
+export const useAgentRuns = () => useQuery({ queryKey: ["agent-runs"], queryFn: api.agentRuns, refetchInterval: 30_000 });
+export const useAgentRun = (id: string | null) =>
+  useQuery({ queryKey: ["agent-run", id], queryFn: () => api.agentRun(id as string), enabled: !!id });
 export const useOptionsAnalytics = (underlying: string) =>
   useQuery({ queryKey: ["analytics-v2", underlying], queryFn: () => api.optionsAnalytics(underlying), refetchInterval: 120_000 });
 export const useEvents = () => useQuery({ queryKey: ["events"], queryFn: () => api.events(90), refetchInterval: 300_000 });

@@ -10,7 +10,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from tcc import __version__
-from tcc.api.routes import accounts, bridge, broker, journal, macro, market, options, risk, stream, system
+from tcc.api.routes import (
+    accounts,
+    agents,
+    bridge,
+    broker,
+    journal,
+    macro,
+    market,
+    options,
+    risk,
+    stream,
+    system,
+)
 from tcc.app.container import build_context
 from tcc.config import Settings, get_settings
 
@@ -49,6 +61,7 @@ def create_app(settings: Settings | None = None, *, start_ingestion: bool = True
         journal.router,
         broker.router,
         bridge.router,
+        agents.router,
         stream.router,
     ):
         app.include_router(r)

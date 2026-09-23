@@ -1,0 +1,28 @@
+# Stage B agent configuration (versioned: copy to agents.v2.yaml to change, bump config_version).
+# Model selection by task: cheaper models for summarizing specialists, the most capable model
+# for the strategist that assembles a proposal. All outputs are validated; none can approve.
+config_version: 1
+agents:
+  options:          {model: claude-sonnet-5,   max_output_tokens: 2500}
+  technical:        {model: claude-haiku-4-5-20251001, max_output_tokens: 1500}
+  macro:            {model: claude-haiku-4-5-20251001, max_output_tokens: 1500}
+  news:             {model: claude-haiku-4-5-20251001, max_output_tokens: 1500}
+  regime:           {model: claude-sonnet-5,   max_output_tokens: 1500}
+  strategist:       {model: claude-opus-5-5,   max_output_tokens: 3000}
+  risk_explanation: {model: claude-haiku-4-5-20251001, max_output_tokens: 2000}
+budgets:
+  max_input_tokens_per_call: 40000
+  max_tokens_per_run: 150000
+  max_tokens_per_day: 1500000
+  max_usd_per_day: 10.00          # enforced when every used model has a configured price
+  cache_ttl_seconds: 900          # identical inputs (same snapshot facts) reuse a validated output
+max_proposals_per_run: 1          # one proposal per run, no automatic retry after a rejection
+# USD per million tokens. Leave a model out (or null) when its price is not known: cost is then
+# reported as unavailable instead of guessed. Verify at https://www.anthropic.com/pricing.
+prices:
+  claude-haiku-4-5-20251001:
+    input: 1.00
+    output: 5.00
+    cache_write: 1.25
+    cache_read: 0.10
+    source_note: "Anthropic list price at Haiku 4.5 launch (Oct 2025); verify before relying on it"
