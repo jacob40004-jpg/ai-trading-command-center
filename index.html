@@ -3205,7 +3205,7 @@ function drCreate({mode, source, trade, gateRes, gateNote, meta}){
 function drSaveOutcome(rec){ if(rec.mode==="DEMO") return; const col=drCol(); if(!col) return;
   col.doc(rec.id).update(JSON.parse(JSON.stringify({outcome:rec.outcome, status:rec.status}))).catch(x=>diag("dr:outcome",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)})); }
 async function loadDecisions(){ const col=drCol(); if(!col) return;
-  try{ const snap=await col.orderBy("t","desc").limit(500).get(); (snap.docs||[]).forEach(d=>{ const r=d.data(); if(r&&r.id&&r.decision){ drFreeze(r.decision); DR.items[r.id]=r; } }); DR.loaded=true; }
+  try{ const snap=await col.orderBy("t","desc").limit(500).get(); (snap.docs||[]).forEach(d=>{ const r=JSON.parse(JSON.stringify(d.data())); if(r&&r.id&&r.decision){ drFreeze(r.decision); DR.items[r.id]=r; } }); DR.loaded=true; }
   catch(x){ diag("dr:load",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)}); } }
 
 // ---- capture points ----
