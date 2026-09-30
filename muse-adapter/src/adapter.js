@@ -185,6 +185,17 @@ export function createMuseAdapter({
           }
         } else if (stage === 'response') governor.recordFailure();
       } catch { /* the governor must never mask the original failure */ }
+      // A rejected reply still says which model answered and what the call cost. Record that (never the content).
+      try {
+        if (stage === 'response' && err.details) {
+          if (ctx.model_id_returned == null && err.details.returnedModel !== undefined) ctx.model_id_returned = err.details.returnedModel;
+          if (ctx.token_usage == null && err.details.usage) {
+            ctx.token_usage = err.details.usage;
+            ctx.estimated_cost_usd = estimateCostUsd(err.details.usage, cfg.pricing);
+            if (ctx.estimated_cost_usd != null) governor.recordSpend(ctx.estimated_cost_usd);
+          }
+        }
+      } catch { /* diagnostics must never mask the original failure */ }
       ctx.snapshot_id ??= safeSnapshotId(snapshot);
       const outcome = err.code === ErrorCode.INTERNAL_ERROR ? OUTCOME.internal : OUTCOME[stage];
       const audit = conclude(ctx, outcome, err);
