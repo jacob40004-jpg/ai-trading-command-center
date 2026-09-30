@@ -33,9 +33,9 @@ export async function runLiveSmoke({ env = {}, fetchImpl = globalThis.fetch, log
     const body = JSON.parse(init.body);
     for (const k of Object.keys(body)) if (!ALLOWED_BODY_KEYS.includes(k)) throw new Error(`Unexpected body key: ${k}`);
     if (!body.messages.some(m => m.role === 'user' && m.content.includes(snapshot.snapshot_id))) throw new Error('Outbound payload is not the synthetic fixture.');
-    pre = { snapshot_id: snapshot.snapshot_id, synthetic: true, request_bytes: Buffer.byteLength(init.body), model_id: body.model, payload_sha256: sha256(init.body), endpoint: String(url), store: body.store, tools_offered: 'tools' in body };
+    pre = { snapshot_id: snapshot.snapshot_id, synthetic: true, request_bytes: Buffer.byteLength(init.body), model_id: body.model, payload_sha256: sha256(init.body), endpoint: String(url), store: body.store, tools_offered: 'tools' in body, max_completion_tokens: body.max_completion_tokens, reasoning_effort: body.reasoning_effort };
     say(`[live-smoke] PRE-SEND snapshot_id=${pre.snapshot_id} synthetic=${pre.synthetic} request_bytes=${pre.request_bytes} model=${pre.model_id} payload_sha256=${pre.payload_sha256}`);
-    say(`[live-smoke] PRE-SEND endpoint=${pre.endpoint} store=${pre.store} tools_offered=${pre.tools_offered}`);
+    say(`[live-smoke] PRE-SEND endpoint=${pre.endpoint} store=${pre.store} tools_offered=${pre.tools_offered} max_completion_tokens=${pre.max_completion_tokens} reasoning_effort=${pre.reasoning_effort}`);
     return fetchImpl(url, init);
   };
   const adapter = createMuseAdapter({ env: { META_MODEL_API_KEY: env.META_MODEL_API_KEY, MUSE_MODEL_ID: modelId }, overrides: { retries: 0, ...adapterOverrides }, fetchImpl: guardedFetch });

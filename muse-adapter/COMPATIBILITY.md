@@ -37,7 +37,7 @@ remain blocked, at configuration time and again on the model ID the API reports.
 | 4 | Request schema | `model`, `messages` required; roles developer/system/user/assistant/tool; content string or parts | body whitelisted to 6 keys; roles developer + user; string content | matches |
 | 5 | Structured output | `response_format: {type:"json_schema", json_schema:{name,schema,strict}}`; strict subset: root object, `additionalProperties:false`, all properties required, no allOf/oneOf, no recursion; depth <= 10 | identical shape; schema verified against every strict rule and size limit by test | matches |
 | 6 | Reasoning | top-level `reasoning_effort`; `none` returns HTTP 400 on Muse Spark; `max` exists for 1.3 Standard | `low`; `none` cannot be configured; `max` not enabled | matches |
-| 7 | Output-token cap | `max_completion_tokens`; `max_tokens` deprecated; `max_output_tokens` is Responses-only and rejected; cap covers reasoning + visible output | `max_completion_tokens` only (2500 default) | matches; see uncertainty U5 |
+| 7 | Output-token cap | `max_completion_tokens`; `max_tokens` deprecated; `max_output_tokens` is Responses-only and rejected; cap covers reasoning + visible output | `max_completion_tokens` only (6000 default since M2.6B, hard ceiling 8000) | matches; see the M2.6 section |
 | 8 | Response schema | `id, choices[].message{content,refusal,tool_calls?,annotations?,reasoning_content?}, finish_reason, model (required), usage{... details}` | parsed as documented; `reasoning_content` ignored; `reasoning_tokens` and `cached_tokens` captured | **changed** (reasoning tokens) |
 | 9 | Errors | `{error:{message,type,param,code}}`; 400/401/402/403/404/413/429/500/503/504 | mapped to explicit codes; provider message text never surfaced | matches |
 | 10 | Timeout / retry | 429 retry with backoff; 503 always retryable and carries `Retry-After` (honour it); 504 = non-streaming server time limit, do not simply retry | one retry for timeout/5xx; 429 and 504 never retried | **changed** (Retry-After honoured on 5xx, capped) |
@@ -64,6 +64,27 @@ Consequence of withholding `safety_identifier`: any Meta usage-policy enforcemen
 - **U2** The exact non-streaming server time limit that triggers HTTP 504 is not stated in the pages reviewed.
 - **U3** Whether the strict schema check accepts `"type": ["string","null"]` unions is not stated (the documented rules do not forbid them).
 - **U4** Standard-tier retention, logging and human-review terms were not found in the pages reviewed.
-- **U5** Reasoning tokens share the 2500-token cap with the visible answer; whether `low` effort fits the full response schema is empirical. Truncation fails closed (`RESPONSE_TRUNCATED`).
+- **U5** RESOLVED by the live run: at `low` effort, reasoning consumed the entire 2,500-token cap and the visible answer was empty (see the M2.6 section). The cap is now 6,000; whether that is enough is still empirical. Truncation fails closed (`RESPONSE_TRUNCATED`).
 - **U6** Meta does not document whether the reported `model` can differ from the requested ID (aliases or snapshots). The adapter fails closed on any difference other than a dated suffix.
 - **U7** Whether Chat Completions rejects unrecognized top-level fields is not stated; the adapter only sends documented fields.
+
+## M2.6 live observation and the M2.6B change
+**Observed (first and only live call, run from GitHub Codespaces, synthetic fixture only):** HTTP 200 in ~37.5 s; request 7,776 bytes;
+response 427 bytes; `finish_reason` was `length`, so the adapter rejected it (`RESPONSE_TRUNCATED`) and the audit showed the returned model as null.
+
+**Root cause:** Meta counts reasoning tokens against `max_completion_tokens` ("set the limit high enough to accommodate both").
+At `reasoning_effort: low` the model spent the whole 2,500-token cap on reasoning before writing any JSON. A 427-byte response is
+within ~18 bytes of an empty-content envelope (409 bytes in a local reproduction), while the smallest schema-valid reply alone is
+410 bytes, so the visible answer was empty. The null model was an adapter artifact: the parser threw on `length` before reading the
+envelope's `model` and `usage`.
+
+**Change (smallest that addresses the cause):**
+1. `max_completion_tokens` default 2,500 -> **6,000**, with hard bounds 100-8,000 enforced for every config source (previously only the environment was validated).
+2. `timeoutMs` default 45 s -> **120 s** (bounds 100 ms-120 s). Observed speed is at least ~67 tokens/s, so a full 6,000-token generation is ~90 s; the old timeout would have cut it off first.
+3. A rejected reply now still records the returned model, token usage (including reasoning tokens) and estimated cost in the audit record, and counts that spend. Never the content.
+
+**Deliberately unchanged:** `reasoning_effort` (`low`), the response schema, both prompts, the allowlist, `store:false`, no tools, all validation. Tests pin the schema and prompt hashes.
+
+**Why not the alternatives:** a smaller schema cannot help (the schema is ~3.4 KB of input and the smallest valid reply is ~125 tokens; the failure happened before any output). Lowering effort to `minimal` is the documented next lever but changes analysis depth that M4 will depend on, and there is no evidence yet of how much `low` actually needs; the retry's audit record will now provide that. Streaming is the documented remedy for the non-streaming time limit but is a larger design change.
+
+**New uncertainty U8:** Meta documents a non-streaming server time limit (HTTP 504) without stating its value. 37.5 s succeeded. A reply that needs ~90 s may hit it; if so, the next options are `reasoning_effort: minimal` (config only) or streaming (code change).

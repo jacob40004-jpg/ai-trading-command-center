@@ -19,8 +19,12 @@ export const DEFAULTS = Object.freeze({
   provider: 'Meta',
   api: 'Meta Model API',
   baseUrl: 'https://api.meta.ai/v1',
-  timeoutMs: 45000,
-  maxCompletionTokens: 2500,
+  // M2.6B: the live run (2,500-token cap) ended with finish_reason "length" and an EMPTY visible answer: Muse Spark's reasoning
+  // tokens share the cap with the visible output (Meta: "set the limit high enough to accommodate both"). Observed generation
+  // speed is at least ~67 tok/s (37.5 s for <= 2,500 tokens), so a 6,000-token worst case is ~90 s; the 45 s client timeout would
+  // have cut that off first. Both values are therefore raised together, and both have hard ceilings below.
+  timeoutMs: 120000,
+  maxCompletionTokens: 6000,
   reasoningEffort: 'low',           // Muse Spark does not support "none"
   instructionRole: 'developer',     // per Meta's chat-completions documentation
   retries: 1,                       // one retry for TIMEOUT and SERVICE_UNAVAILABLE only
@@ -38,6 +42,10 @@ export const DEFAULTS = Object.freeze({
   maxHttpResponseBytes: 64000,
   pricing: Object.freeze({ inputPerMTok: 1.25, outputPerMTok: 4.25, cachedInputPerMTok: 0.15 }), // estimate only; re-check on Meta's pricing page
 });
+
+// Hard ceilings, enforced whether a value comes from the environment or from an override. They bound cost and latency:
+// 8,000 output tokens is at most ~$0.034 per call at the Standard output rate, and 120 s is the longest we will wait.
+export const BOUNDS = Object.freeze({ maxCompletionTokens: Object.freeze({ min: 100, max: 8000 }), timeoutMs: Object.freeze({ min: 100, max: 120000 }) });
 
 const EFFORTS = ['minimal', 'low', 'medium', 'high', 'xhigh'];
 const ROLES = ['developer', 'system'];
@@ -62,9 +70,13 @@ export function resolveConfig(env = {}, overrides = {}) {
     if (!TUNABLE.has(k)) { errors.push(`unknown config key: ${k}`); continue; }
     merged[k] = v;
   }
-  const t = intFromEnv(env, ENV.TIMEOUT_MS, 100, 120000, errors); if (t !== undefined) merged.timeoutMs = t;
-  const m = intFromEnv(env, ENV.MAX_COMPLETION_TOKENS, 100, 8000, errors); if (m !== undefined) merged.maxCompletionTokens = m;
+  const t = intFromEnv(env, ENV.TIMEOUT_MS, BOUNDS.timeoutMs.min, BOUNDS.timeoutMs.max, errors); if (t !== undefined) merged.timeoutMs = t;
+  const m = intFromEnv(env, ENV.MAX_COMPLETION_TOKENS, BOUNDS.maxCompletionTokens.min, BOUNDS.maxCompletionTokens.max, errors); if (m !== undefined) merged.maxCompletionTokens = m;
   if (env[ENV.REASONING_EFFORT] !== undefined && env[ENV.REASONING_EFFORT] !== '') merged.reasoningEffort = env[ENV.REASONING_EFFORT];
+  for (const [name, b] of Object.entries(BOUNDS)) {
+    const v = merged[name];
+    if (!Number.isInteger(v) || v < b.min || v > b.max) errors.push(`${name} must be an integer from ${b.min} to ${b.max}`);
+  }
   if (!EFFORTS.includes(merged.reasoningEffort)) errors.push(`reasoningEffort must be one of ${EFFORTS.join(', ')}`);
   if (!ROLES.includes(merged.instructionRole)) errors.push(`instructionRole must be one of ${ROLES.join(', ')}`);
 

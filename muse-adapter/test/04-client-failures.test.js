@@ -28,7 +28,7 @@ test('the request on the wire: POST /v1/chat/completions, Bearer auth, whitelist
       'prompt_cache_retention', 'prompt_cache_key', 'safety_identifier', 'user', 'metadata', 'service_tier', 'previous_response_id', 'background', 'max_tokens', 'max_output_tokens']) assert.ok(!(forbidden in body), forbidden);
     assert.equal(body.store, false, 'store must be explicitly false');
     assert.equal(body.model, 'muse-spark-1.3');
-    assert.equal(body.max_completion_tokens, 2500);
+    assert.equal(body.max_completion_tokens, 6000);   // M2.6B: raised from 2500 (see test/10)
     assert.equal(body.reasoning_effort, 'low');
     assert.equal(body.response_format.type, 'json_schema');
     assert.equal(body.response_format.json_schema.strict, true);

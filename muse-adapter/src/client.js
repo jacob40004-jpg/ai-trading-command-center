@@ -131,25 +131,10 @@ export function createMetaClient({ apiKey, baseUrl, fetchImpl, timeoutMs, maxReq
   return Object.freeze({ createChatCompletion, endpoint });
 }
 
-// Pull the assistant text and metadata out of a chat.completion payload, refusing anything unexpected.
-export function extractCompletion(json) {
-  if (!isPlainObject(json)) throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Provider payload is not an object.');
-  const choice = Array.isArray(json.choices) ? json.choices[0] : undefined;
-  if (!isPlainObject(choice) || !isPlainObject(choice.message)) throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Provider payload has no assistant message.');
-  const msg = choice.message;
-  if ((Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)) || msg.function_call != null) {
-    throw new MuseError(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned a tool call although no tools were offered. Rejected.');
-  }
-  if (Array.isArray(msg.annotations) && msg.annotations.length > 0) {
-    throw new MuseError(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned search citations although search is not enabled. Rejected.');
-  }
-  if (typeof msg.refusal === 'string' && msg.refusal.length > 0) throw new MuseError(ErrorCode.MODEL_REFUSED, 'Muse refused the request.');
-  const fr = choice.finish_reason;
-  if (fr === 'length') throw new MuseError(ErrorCode.RESPONSE_TRUNCATED, 'Muse output was cut off at the token limit. Rejected.');
-  if (fr === 'content_filter') throw new MuseError(ErrorCode.MODEL_REFUSED, 'Muse output was blocked by a content filter.');
-  if (fr === 'tool_calls' || fr === 'function_call') throw new MuseError(ErrorCode.TOOL_CALL_RETURNED, 'Muse tried to call a tool. Rejected.');
-  if (fr !== 'stop') throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Muse finished for an unexpected reason.');
-  if (typeof msg.content !== 'string') throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Muse message has no text content.');
+// Model and usage are read from the envelope FIRST and attached to every rejection, so the audit record can say which model
+// answered and what the call cost even when the reply itself is rejected (truncated, refused, ...). The content is never attached.
+function readEnvelopeMeta(json) {
+  if (!isPlainObject(json)) return { returnedModel: null, usage: null };
   const returnedModel = typeof json.model === 'string' && /^[A-Za-z0-9._\/-]{1,80}$/.test(json.model) ? json.model : null;
   const u = isPlainObject(json.usage) ? json.usage : null;
   const int = v => (Number.isInteger(v) && v >= 0 ? v : null);   // explicit null, so audit JSON keeps the field
@@ -158,5 +143,29 @@ export function extractCompletion(json) {
     cached_tokens: int(u.prompt_tokens_details?.cached_tokens),
     reasoning_tokens: int(u.completion_tokens_details?.reasoning_tokens),   // counts toward max_completion_tokens
   } : null;
-  return { content: msg.content, returnedModel, usage };
+  return { returnedModel, usage };
+}
+
+// Pull the assistant text and metadata out of a chat.completion payload, refusing anything unexpected.
+export function extractCompletion(json) {
+  const meta = readEnvelopeMeta(json);
+  const reject = (code, message) => new MuseError(code, message, meta);
+  if (!isPlainObject(json)) throw reject(ErrorCode.RESPONSE_MALFORMED, 'Provider payload is not an object.');
+  const choice = Array.isArray(json.choices) ? json.choices[0] : undefined;
+  if (!isPlainObject(choice) || !isPlainObject(choice.message)) throw reject(ErrorCode.RESPONSE_MALFORMED, 'Provider payload has no assistant message.');
+  const msg = choice.message;
+  if ((Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)) || msg.function_call != null) {
+    throw reject(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned a tool call although no tools were offered. Rejected.');
+  }
+  if (Array.isArray(msg.annotations) && msg.annotations.length > 0) {
+    throw reject(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned search citations although search is not enabled. Rejected.');
+  }
+  if (typeof msg.refusal === 'string' && msg.refusal.length > 0) throw reject(ErrorCode.MODEL_REFUSED, 'Muse refused the request.');
+  const fr = choice.finish_reason;
+  if (fr === 'length') throw reject(ErrorCode.RESPONSE_TRUNCATED, 'Muse output was cut off at the token limit. Rejected.');
+  if (fr === 'content_filter') throw reject(ErrorCode.MODEL_REFUSED, 'Muse output was blocked by a content filter.');
+  if (fr === 'tool_calls' || fr === 'function_call') throw reject(ErrorCode.TOOL_CALL_RETURNED, 'Muse tried to call a tool. Rejected.');
+  if (fr !== 'stop') throw reject(ErrorCode.RESPONSE_MALFORMED, 'Muse finished for an unexpected reason.');
+  if (typeof msg.content !== 'string') throw reject(ErrorCode.RESPONSE_MALFORMED, 'Muse message has no text content.');
+  return { content: msg.content, ...meta };
 }
