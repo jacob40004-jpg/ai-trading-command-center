@@ -81,13 +81,14 @@ export function AgentsPanel() {
       <div className="panel-body">
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <span className="chip accent">STAGE {s.stage.split("_")[0]}</span>
+          <span className="chip warn">PROPOSAL_ONLY</span>
           <span className={`chip ${s.llm_configured ? "ok" : "warn"}`}>{s.llm_configured ? "LLM CONFIGURED" : "LLM OFF"}</span>
           <span className={`chip ${s.proposals_enabled ? "ok" : "warn"}`}>{s.proposals_enabled ? "PROPOSALS ON" : "PROPOSALS OFF"}</span>
-          <button className="btn" disabled={!s.analysis_enabled || start.isPending} onClick={() => start.mutate("analysis")}>ANALYZE {underlying}</button>
-          <button className="btn primary" disabled={!s.proposals_enabled || start.isPending} onClick={() => start.mutate("proposal")}>PROPOSE (RISK ENGINE DECIDES)</button>
+          <button className="btn" disabled={start.isPending} onClick={() => start.mutate("analysis")}>ANALYZE {underlying}</button>
+          <button className="btn primary" disabled={start.isPending} onClick={() => start.mutate("proposal")}>PROPOSE (RISK ENGINE DECIDES)</button>
         </div>
         {s.disabled_reason && <div className="note warn">{s.disabled_reason}</div>}
-        {!s.proposals_enabled && s.llm_configured && <div className="note warn">Proposal runs need Stage B (ADR 0010). Analysis runs and decision explanations are available.</div>}
+        {!s.llm_configured && <div className="note">Without a key, a run records its evidence pack and stops as blocked_no_llm (no model call).</div>}
         {start.error && <ErrorBox error={start.error} what="agent run" />}
         <div className="note">Execution: {s.execution}</div>
         <div className="section-title">Runs</div>

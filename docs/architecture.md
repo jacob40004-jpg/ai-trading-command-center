@@ -44,7 +44,7 @@
 AI output is never an approval. Agents cite fact ids from an evidence pack instead of producing
 numbers. A proposal's economics are recomputed and must match. It then goes through the same
 `RiskService.submit` as a human's proposal, and only the engine's `RiskDecision` can say
-"approved". Proposal runs are gated by the autonomy stage (still A).
+"approved". Stage B is enabled (ADR 0010): proposals are `PROPOSAL_ONLY` and submitted once.
 
 ## Connector bridge (ADR 0007)
 ```
@@ -70,7 +70,8 @@ Nothing flows the other way. TCC holds no broker credentials and has no executio
    text, and never stores raw account numbers.
 9. Missing or stale calendar coverage rejects proposals. Stale broker snapshots reject.
    Unknown P/L fails closed.
-10. `CURRENT_STAGE == READ_ONLY`, and no `ExecutionPort` implementation exists.
+10. `CURRENT_STAGE == PROPOSALS` (Stage B, PROPOSAL_ONLY), and no `ExecutionPort`
+    implementation exists.
 11. Agents get one tool (their output schema), cannot import broker, DB or engine internals, and
     their outputs are rejected on any schema or evidence violation (ADR 0010).
 12. Analytics values carry kind and status; unavailable or insufficient values carry no number

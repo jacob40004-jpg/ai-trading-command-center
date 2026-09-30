@@ -21,7 +21,9 @@ Guidance for AI coding sessions working in this repository.
 7. **The connector bridge is data-only and inbound.** Never add an import, tool, endpoint or
    code path that sends anything to a broker, and never relay or proxy connector write tools.
    Bridge payloads are untrusted input. Raw account numbers are never stored.
-8. **Execution stays disabled.** `tcc.autonomy.stages.CURRENT_STAGE` is `READ_ONLY`. Nothing
+8. **Execution stays disabled.** `tcc.autonomy.stages.CURRENT_STAGE` is `PROPOSALS` (Stage B,
+   approved 2026-09-30, ADR 0010): AI proposals are `PROPOSAL_ONLY`, judged once by the engine,
+   and executed (if at all) by a human outside TCC. Do not start Stages C–E. Nothing
    may implement `ExecutionPort`. Advancing a stage needs a reviewed change plus a new ADR
    (see ADR 0007). Every new HTTP route must be added to `APPROVED_ROUTES` in
    `tests/integration/test_api.py`.

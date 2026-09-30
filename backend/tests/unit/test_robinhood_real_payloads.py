@@ -312,3 +312,10 @@ def test_journal_replay_open_trades_match_broker_positions(orders, positions):
     adds = [n for n in notes if n[0] == "add"]
     assert len(adds) == 4
     assert all(losing for _, _, losing in adds)
+
+
+def test_day_pnl_unknown_when_quotes_have_not_rolled_to_today(snapshot, positions):
+    """Pre-market (or stale) quotes carry the prior close of the day before: fail closed."""
+    snap = {**snapshot.model_dump(), "realized_pnl_date": date(2026, 9, 24)}
+    got = day_pnl(snap, _rows(positions), date(2026, 9, 24))
+    assert isinstance(got, DayPnlUnknown) and "expected 2026-09-23" in got.reason

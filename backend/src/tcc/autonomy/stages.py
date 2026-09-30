@@ -31,9 +31,10 @@ STAGE_DESCRIPTIONS: dict[AutonomyStage, str] = {
     AutonomyStage.AUTONOMOUS: "AI -> risk engine -> constrained isolated executor -> broker -> monitoring",
 }
 
-CURRENT_STAGE: Final = AutonomyStage.READ_ONLY
+CURRENT_STAGE: Final = AutonomyStage.PROPOSALS
 """Hard-coded on purpose: advancing a stage is a reviewed code change plus a new ADR,
-never a configuration flag or an API call."""
+never a configuration flag or an API call. Stage B (AI proposals, PROPOSAL_ONLY; a human
+executes manually) was approved by the owner on 2026-09-30 (ADR 0010). Stages C-E are not."""
 
 
 class Capability(StrEnum):

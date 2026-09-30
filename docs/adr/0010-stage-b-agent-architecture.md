@@ -1,10 +1,22 @@
 # ADR 0010: Stage B agent architecture (advisory and proposal-only)
 
-Status: **implemented and gated**. Proposal runs are fully built and tested, but the hard-coded
-autonomy stage is still A (`tcc.autonomy.stages.CURRENT_STAGE = READ_ONLY`). Turning
-proposals on is a one-line change to `AutonomyStage.PROPOSALS`, to be made after the owner
-reviews this ADR (CLAUDE.md invariant 8). Analysis runs and decision explanations work in
-stage A. Every run also needs TCC's own `TCC_ANTHROPIC_API_KEY`.
+Status: **accepted and enabled, 2026-09-30.** The owner approved this ADR, and
+`CURRENT_STAGE = AutonomyStage.PROPOSALS`. Stage B is proposal/analysis only. Stages C–E are
+not started, and there is still no execution path. Model calls need TCC's own
+`TCC_ANTHROPIC_API_KEY`. Without it a run is recorded as `blocked_no_llm` with its full
+evidence pack, and no model is called.
+
+Stage B rules (tested in `tests/integration/test_agents_flow.py` and `tests/unit/test_autonomy.py`):
+* Every agent proposal is stamped `PROPOSAL_ONLY`. The stamp appears in the decision-log
+  `origin_detail` (`PROPOSAL_ONLY run:<id>`), the rationale prefix, and the run summary.
+* Each proposal goes through `RiskService.submit` **exactly once** (guarded counter). A rejected
+  decision, or a proposal that fails validation, **terminates the run**. The model is not asked
+  to repair it and nothing is re-proposed.
+* Agents have no field, tool or code path that can change risk limits, policies, account
+  profiles, freshness or blackout rules, or the stage. Tests check that the policy fingerprint,
+  profiles and stage are unchanged after a run.
+* Capabilities at Stage B are exactly {analyze, evaluate_proposals, agent_proposals}.
+  Shadow trades, broker preview and submission are not enabled.
 
 ## Flow
 ```

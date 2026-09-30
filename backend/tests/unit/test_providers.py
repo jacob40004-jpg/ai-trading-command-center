@@ -204,3 +204,11 @@ async def test_alpha_vantage_error_never_leaks_key():
             await p.get_quotes(["SPY"])
     assert "SUPERSECRETKEY" not in str(e.value)
     assert e.value.__cause__ is None
+
+
+def test_chain_expiries_judged_by_data_time_not_wall_clock():
+    """A stored snapshot keeps the expiries that were live at its as-of time, whatever today is
+    (staleness is a separate, as_of-based check). Regression: tests broke when the clock moved."""
+    payload = load("cboe_chain_SPY.json")
+    later = parse_chain("SPY", payload, NOW, max_expiries=8, strike_window_pct=None, today=date(2030, 1, 1))
+    assert later.expirations() and min(later.expirations()) == date(2026, 9, 23)

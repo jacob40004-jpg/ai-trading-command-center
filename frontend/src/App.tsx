@@ -120,7 +120,7 @@ function TopBar() {
         ACCOUNT {status.data ? `${status.data.account_profile.environment === "development" ? "DEV" : status.data.account_profile.environment.toUpperCase()} · ${status.data.account_profile.profile_id}` : "—"}
       </span>
       <span className="chip accent" title="Autonomy stage A: analysis and risk evaluation only. No execution.">
-        STAGE A · NO EXECUTION
+        STAGE B · PROPOSAL_ONLY · NO EXECUTION
       </span>
       <span className={`chip ${stream === "live" ? "ok" : "bad"}`}>
         <span className={`dot ${stream === "live" ? "pulse" : ""}`} /> {stream === "live" ? "STREAM" : "OFFLINE"}

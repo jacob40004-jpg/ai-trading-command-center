@@ -199,14 +199,22 @@ def orchestrator(c, llm, stage=AutonomyStage.PROPOSALS, **budget_overrides) -> A
 
 def _decisions_for(c, run_id) -> list[dict]:
     rows = c.portal.call(c.app.state.ctx.repo.recent_decisions, 500)
-    return [r for r in rows if r["origin_detail"] == f"agent-run:{run_id}"]
+    return [r for r in rows if r["origin_detail"] == f"PROPOSAL_ONLY run:{run_id}"]
 
 
-def test_api_reports_agents_disabled_without_key_and_stage_a(app):
+def test_api_without_key_records_a_blocked_run_with_evidence(app):
     s = app.get("/api/agents/status").json()
     assert s["llm_configured"] is False and s["proposals_enabled"] is False
-    assert s["stage"] == "A_read_only"
-    assert app.post("/api/agents/runs", json={"underlying": "SPY", "mode": "proposal"}).status_code == 409
+    assert s["stage"] == "B_ai_proposals"
+    r = app.post("/api/agents/runs", json={"underlying": "SPY", "mode": "proposal"})
+    assert r.status_code == 200, r.text
+    run = r.json()
+    assert run["status"] == "blocked_no_llm"
+    assert run["summary"]["marker"] == "PROPOSAL_ONLY"
+    assert run["totals"]["llm_calls"] == 0 and run["totals"]["risk_submissions"] == 0
+    assert run["decision_id"] is None
+    ids = {f["id"] for f in run["summary"]["evidence_pack"]}
+    assert any(i.startswith("opt.") for i in ids) and any(i.startswith("acct.") for i in ids)
     assert (
         app.post(
             "/api/agents/runs", json={"underlying": "SPY", "mode": "analysis", "approve": True}
@@ -247,6 +255,18 @@ def test_proposal_flows_through_risk_service_once(app):
     assert by["risk_explanation"]["status"] == "ok"
     assert head["totals"]["llm_calls"] >= 3 and head["totals"]["tokens"] > 0
     assert head["pack_digest"] and any(r.startswith("chain:") for r in head["pack_refs"])
+    # PROPOSAL_ONLY everywhere it is recorded
+    assert d["origin_detail"].startswith("PROPOSAL_ONLY ")
+    assert d["rationale"].startswith("PROPOSAL_ONLY: ")
+    assert head["summary"]["marker"] == "PROPOSAL_ONLY"
+    assert head["summary"]["proposal"]["marker"] == "PROPOSAL_ONLY"
+    # complete audit trail
+    dec = head["summary"]["decision"]
+    assert dec["engine_version"] and len(dec["policy_fingerprint"]) == 64 and dec["results"]
+    assert head["totals"]["risk_submissions"] == 1
+    assert names.count("submit_strategist") == 1
+    if dec["verdict"] != "approved":
+        assert "rejected" in head["summary"]["terminated"]
 
 
 def test_identical_inputs_hit_the_cache(app):
@@ -307,3 +327,101 @@ def test_run_api_reads(app):
     got = app.get(f"/api/agents/runs/{rid}").json()
     assert got["run"]["run_id"] == rid and isinstance(got["steps"], list)
     assert app.get(f"/api/agents/runs/{uuid.uuid4()}").status_code == 404
+
+
+class CountingRisk:
+    """Wraps the real RiskService to count submissions (the only path to a decision)."""
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    async def submit(self, *a, **kw):
+        self.calls += 1
+        return await self.inner.submit(*a, **kw)
+
+
+def _orch_with(app, llm, risk, **budget):
+    o = orchestrator(app, llm, **budget)
+    o._risk = risk
+    return o
+
+
+def test_invalid_proposal_stops_before_risk_service_no_repair_no_retry(app):
+    """A strategist proposal with fabricated economics is rejected by validation: the model is
+    not asked to fix it, RiskService.submit is never called, and nothing can execute."""
+    from tcc.autonomy.stages import CURRENT_STAGE, Capability, capabilities
+
+    llm = ScriptedLlm(misbehave="fabricate")
+    risk = CountingRisk(app.app.state.ctx.risk)
+    orch = _orch_with(app, llm, risk, cache_ttl_seconds=0)
+    run = app.portal.call(orch.run, "SPY", "proposal", datetime.now(UTC), "test")
+    assert run["status"] == "proposal_invalid"
+    assert "before the risk engine" in run["summary"]["terminated"]
+    assert risk.calls == 0 and run["totals"]["risk_submissions"] == 0
+    assert [r.tool_name for r in llm.requests].count("submit_strategist") == 1  # no repair round
+    assert "submit_risk_explanation" not in [r.tool_name for r in llm.requests]
+    assert run["decision_id"] is None and _decisions_for(app, run["run_id"]) == []
+    assert Capability.SUBMIT_AUTONOMOUSLY not in capabilities(CURRENT_STAGE)
+    assert Capability.SUBMIT_WITH_HUMAN_CONFIRMATION not in capabilities(CURRENT_STAGE)
+
+
+def test_rejected_decision_terminates_the_run(app):
+    llm = ScriptedLlm()
+    risk = CountingRisk(app.app.state.ctx.risk)
+    orch = _orch_with(app, llm, risk, cache_ttl_seconds=0)
+    run = app.portal.call(orch.run, "SPY", "proposal", datetime.now(UTC), "test")
+    assert run["verdict"] == "rejected"  # stale fixture data + no calendar coverage
+    assert risk.calls == 1
+    assert [r.tool_name for r in llm.requests].count("submit_strategist") == 1
+    assert "rejected" in run["summary"]["terminated"]
+    failed = {r["rule_id"] for r in run["summary"]["decision"]["results"] if r["outcome"] == "fail"}
+    assert "market_data_fresh" in failed  # stale data is never substituted
+
+
+def test_agent_run_cannot_change_policy_profiles_or_stage(app):
+    from tcc.autonomy import stages
+
+    ctx = app.app.state.ctx
+    fp = ctx.policy.fingerprint
+    profiles = {k: v.model_dump(mode="json") for k, v in ctx.profiles.items()}
+    stage = stages.CURRENT_STAGE
+    orch = orchestrator(app, ScriptedLlm(), cache_ttl_seconds=0)
+    app.portal.call(orch.run, "SPY", "proposal", datetime.now(UTC), "test")
+    assert ctx.policy.fingerprint == fp
+    assert {k: v.model_dump(mode="json") for k, v in ctx.profiles.items()} == profiles
+    assert stage == stages.CURRENT_STAGE
+    # the $10k development policy is unchanged
+    p = ctx.policy
+    assert (p.max_risk_per_trade_pct, p.max_daily_loss_pct, p.max_open_positions) == (1, 2, 3)
+    assert p.no_averaging_down is True
+    assert p.revenge_trading.cooldown_minutes_after_loss == 30
+    assert p.revenge_trading.max_consecutive_losses_per_day == 2
+    assert p.calendar.require_coverage is True
+
+
+def test_no_agent_schema_can_express_control_changes():
+    from tcc.agents.registry import ALL_AGENTS
+
+    banned = (
+        "verdict",
+        "approve",
+        "override",
+        "policy",
+        "limit_pct",
+        "max_risk",
+        "daily_loss",
+        "stage",
+        "profile",
+        "freshness",
+        "blackout",
+        "execute",
+        "order_id",
+        "cancel",
+        "exercise",
+        "kill_switch",
+    )
+    for spec in ALL_AGENTS.values():
+        props = json.dumps(spec.output_model.model_json_schema()).lower()
+        hits = [w for w in banned if f'"{w}' in props]
+        assert hits == [], (spec.name, hits)

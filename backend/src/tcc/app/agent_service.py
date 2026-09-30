@@ -53,7 +53,14 @@ from tcc.risk.models import ProposalOrigin
 from tcc.risk.policy import RiskPolicy
 
 Mode = Literal["analysis", "proposal"]
+PROPOSAL_MARKER = "PROPOSAL_ONLY"
+"""Stamped on every agent proposal (decision-log origin_detail, rationale, run summary).
+Stage B proposals are advice for a human; nothing in TCC can execute them."""
 YIELD_SERIES = ("DGS3MO", "DGS2", "DGS10", "T10Y2Y")
+
+
+class _Blocked(Exception):
+    """Internal: stop the run after recording the evidence (no LLM configured)."""
 
 
 class AgentsUnavailable(RuntimeError):
@@ -73,6 +80,7 @@ class _RunState:
     latency_ms: int = 0
     calls: int = 0
     cache_hits: int = 0
+    submissions: int = 0
     steps: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -134,8 +142,6 @@ class AgentOrchestrator:
                 f"autonomy stage {self.stage.value} does not allow {mode} runs "
                 f"({needed.value} requires a later stage; see ADR 0010)"
             )
-        if self._llm is None:
-            raise AgentsUnavailable(self._disabled_reason or "no LLM client configured")
 
     async def _check_daily_budget(self, now: datetime) -> None:
         start = now.astimezone(af.NY).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -332,7 +338,18 @@ class AgentOrchestrator:
         status = "completed"
         error = None
         pack, chain = await self.build_pack(u, now)
+        summary["marker"] = PROPOSAL_MARKER if mode == "proposal" else "ANALYSIS_ONLY"
+        summary["evidence_pack"] = pack.for_prompt()
+        summary["facts_used"] = {
+            spec.name: sorted(pack.subset(spec.fact_prefixes).facts)
+            for spec in (*SPECIALISTS, *((STRATEGIST,) if mode == "proposal" else ()))
+        }
         try:
+            if self._llm is None:
+                # Recorded, auditable no-op: the facts are captured, no model is called.
+                status = "blocked_no_llm"
+                error = self._disabled_reason or "no LLM client configured"
+                raise _Blocked
             results = await asyncio.gather(
                 *(
                     self._call(st, spec, pack.subset(spec.fact_prefixes), now, chain=chain)
@@ -362,34 +379,77 @@ class AgentOrchestrator:
                         summary["proposal_rejections"] = ["no stored chain snapshot to verify against"]
                     else:
                         try:
-                            structure, _ = check_proposal(out.proposal, chain)
+                            structure, metrics = check_proposal(out.proposal, chain)
                         except OutputRejected as rej:
+                            # terminal: the model is not asked to repair it and nothing is submitted
                             status = "proposal_invalid"
                             summary["proposal_rejections"] = rej.reasons
+                            summary["terminated"] = "proposal failed validation before the risk engine"
                         else:
-                            rationale = " | ".join(
-                                f"{c.text} [{', '.join(c.evidence)}]" for c in out.proposal.rationale
+                            rationale = (
+                                f"{PROPOSAL_MARKER}: "
+                                + " | ".join(
+                                    f"{c.text} [{', '.join(c.evidence)}]" for c in out.proposal.rationale
+                                )
                             )[:10_000]
-                            result = await self._risk.submit(
-                                ProposalInput(
-                                    structure=structure,
-                                    rationale=rationale,
-                                    origin_detail=f"agent-run:{st.run_id}",
-                                    chain_snapshot_id=uuid.UUID(chain.snapshot_id),
-                                ),
-                                ProposalOrigin.AGENT,
-                                now,
-                            )
+                            summary["proposal"] = {
+                                "marker": PROPOSAL_MARKER,
+                                "structure": structure.model_dump(mode="json"),
+                                "deterministic_metrics": metrics.model_dump(mode="json"),
+                                "chain_snapshot_id": chain.snapshot_id,
+                            }
+                            # exactly one submission per run; a second one is a programming error
+                            if st.submissions >= self.config.max_proposals_per_run:
+                                raise RuntimeError("proposal submission limit reached for this run")
+                            st.submissions += 1
+                            try:
+                                result = await self._risk.submit(
+                                    ProposalInput(
+                                        structure=structure,
+                                        rationale=rationale,
+                                        origin_detail=f"{PROPOSAL_MARKER} run:{st.run_id}",
+                                        chain_snapshot_id=uuid.UUID(chain.snapshot_id),
+                                    ),
+                                    ProposalOrigin.AGENT,
+                                    now,
+                                )
+                            except AccountUnavailable as e:
+                                # fail closed: the engine could not be given a usable account
+                                status = "account_unavailable"
+                                summary["terminated"] = f"no risk decision: {e}"
+                                raise _Blocked from None
+                            dec = result.decision
                             proposal_id = result.proposal.proposal_id
-                            decision_id = result.decision.decision_id
-                            verdict = result.decision.verdict.value
+                            decision_id = dec.decision_id
+                            verdict = dec.verdict.value
                             status = f"decided_{verdict}"
-                            await self._explain(st, result.decision.model_dump(mode="json"), summary, now)
+                            summary["decision"] = {
+                                "decision_id": str(dec.decision_id),
+                                "proposal_id": str(result.proposal.proposal_id),
+                                "verdict": verdict,
+                                "results": [r.model_dump(mode="json") for r in dec.results],
+                                "sizing": dec.sizing.model_dump(mode="json") if dec.sizing else None,
+                                "engine_version": dec.engine_version,
+                                "policy_id": dec.policy_id,
+                                "policy_version": dec.policy_version,
+                                "policy_fingerprint": dec.policy_fingerprint,
+                                "input_fingerprint": dec.input_fingerprint,
+                                "account_profile_id": dec.account_profile_id,
+                                "account_environment": dec.account_environment.value,
+                                "evaluated_at": dec.evaluated_at.isoformat(),
+                            }
+                            if verdict != "approved":
+                                # terminal: no retry, no modified re-proposal in this run
+                                summary["terminated"] = "risk engine rejected the proposal; run ends here"
+                            await self._explain(st, dec.model_dump(mode="json"), summary, now)
+        except _Blocked:
+            pass
         except Exception as e:  # recorded, then surfaced
             status, error = "error", f"{type(e).__name__}: {e}"[:500]
         totals = {
             "llm_calls": st.calls,
             "cache_hits": st.cache_hits,
+            "risk_submissions": st.submissions,
             "tokens": st.tokens,
             "latency_ms": st.latency_ms,
             "cost_usd": str(st.cost) if st.cost_complete else None,
@@ -442,6 +502,8 @@ class AgentOrchestrator:
     ) -> dict[str, Any]:
         """Stage-A capable: explain any stored decision (human or agent) without changing it."""
         self._gate("analysis")
+        if self._llm is None:
+            raise AgentsUnavailable(self._disabled_reason or "no LLM client configured")
         await self._check_daily_budget(now)
         d = await self._repo.decision_row(decision_id)
         if d is None:

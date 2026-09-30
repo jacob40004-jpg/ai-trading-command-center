@@ -91,7 +91,7 @@ class RiskService:
             proposal, decision, account_source=account.source, chain_snapshot_id=snap_id
         )
         await self._repo.audit(
-            f"{origin.value}:{inp.origin_detail or '-'}",
+            f"{origin.value}:{inp.origin_detail or '-'}"[:64],
             "risk_evaluation",
             {
                 "proposal_id": str(proposal.proposal_id),

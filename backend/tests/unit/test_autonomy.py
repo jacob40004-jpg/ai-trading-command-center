@@ -37,17 +37,39 @@ SRC = ROOT / "backend" / "src" / "tcc"
 KEY = b"k" * 32
 
 
-def test_current_stage_is_read_only():
-    assert CURRENT_STAGE == AutonomyStage.READ_ONLY
+def test_current_stage_is_b_proposals_only():
+    """Stage B (ADR 0010, approved 2026-09-30): proposals yes; shadow, preview, execution no."""
+    assert CURRENT_STAGE == AutonomyStage.PROPOSALS
+    assert capabilities(CURRENT_STAGE) == {
+        Capability.ANALYZE,
+        Capability.EVALUATE_PROPOSALS,
+        Capability.AGENT_PROPOSALS,
+    }
     for cap in (
+        Capability.SHADOW_TRADES,
         Capability.BROKER_PREVIEW,
         Capability.SUBMIT_WITH_HUMAN_CONFIRMATION,
         Capability.SUBMIT_AUTONOMOUSLY,
-        Capability.AGENT_PROPOSALS,
-        Capability.SHADOW_TRADES,
     ):
         assert not is_enabled(cap)
-    assert is_enabled(Capability.EVALUATE_PROPOSALS)
+    assert is_enabled(Capability.AGENT_PROPOSALS)
+
+
+def test_stage_is_not_configurable():
+    """No setting, env var or route can change the stage: only this module defines it."""
+    offenders = []
+    for path in SRC.rglob("*.py"):
+        text = path.read_text()
+        if "CURRENT_STAGE" in text and "=" in text and path.name != "stages.py":
+            for line in text.splitlines():
+                s = line.strip()
+                if s.startswith("CURRENT_STAGE") and "=" in s and "==" not in s:
+                    offenders.append(f"{path}: {s}")
+    assert offenders == []
+    import re
+
+    config = (SRC / "config.py").read_text()
+    assert not re.findall(r"^\s*\w*stage\w*\s*:", config, flags=re.MULTILINE | re.IGNORECASE)
 
 
 def test_capabilities_are_cumulative():

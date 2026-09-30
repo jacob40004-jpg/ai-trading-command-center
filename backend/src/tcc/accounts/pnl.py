@@ -20,11 +20,20 @@ opened before today and closed today it includes P/L accrued on earlier days.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 CENT = Decimal("0.01")
+
+
+def previous_weekday(d: date) -> date:
+    """Prior trading day, weekends skipped. Exchange holidays are not modeled: on the day after a
+    holiday this fails closed (P/L unknown) rather than guessing."""
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
 
 
 @dataclass(frozen=True)
@@ -68,8 +77,12 @@ def day_pnl(snapshot: dict[str, Any], legs: list[dict[str, Any]], today: date) -
         if overnight > 0:
             close = _d(leg.get("previous_close_price"))
             close_date = leg.get("previous_close_date")
-            if close is None or close_date is None or close_date >= today:
-                return DayPnlUnknown(f"position leg {i} has no prior close before {today}")
+            expected = previous_weekday(today)
+            if close is None or close_date is None or close_date != expected:
+                return DayPnlUnknown(
+                    f"position leg {i} prior close is dated {close_date}, expected {expected} "
+                    "(pre-market or stale quotes: the broker has not rolled to today yet)"
+                )
             per_share += overnight * (mark - close)
         if intraday > 0:
             opened = _d(leg.get("intraday_average_open_price"))

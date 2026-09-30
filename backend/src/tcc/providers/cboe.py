@@ -132,6 +132,15 @@ def parse_chain(
     spot = _num(d.get("current_price"))
     if spot is None or spot <= 0:
         raise ProviderError(f"cboe: chain for {underlying} has no underlying price")
+    # Expiries are judged against the data's own as-of date, not the wall clock: a snapshot
+    # describes the market at its as-of time (its staleness is judged separately, by as_of).
+    # Contracts whose expiry close is already behind the as-of time are dropped too.
+    data_ts = _utc_ts(payload.get("timestamp"))
+    if data_ts is None:
+        ref_day = today
+    else:
+        local = data_ts.astimezone(NY)
+        ref_day = local.date() + timedelta(days=1 if local.time() >= time(16, 15) else 0)
 
     parsed: list[OptionQuote] = []
     for row in d["options"]:
@@ -139,7 +148,7 @@ def parse_chain(
             contract = parse_occ_symbol(str(row.get("option", "")))
         except OccParseError:
             continue
-        if contract.expiration < today:
+        if contract.expiration < ref_day:
             continue
         if strike_window_pct is not None:
             k = float(contract.strike)
@@ -163,7 +172,7 @@ def parse_chain(
     all_exp = sorted({q.contract.expiration for q in parsed})
     keep = set(all_exp[:max_expiries])
     for days in anchor_days:
-        target = today + timedelta(days=days)
+        target = ref_day + timedelta(days=days)
         before = [e for e in all_exp if e <= target]
         after = [e for e in all_exp if e >= target]
         keep.update(x for x in (before[-1] if before else None, after[0] if after else None) if x)

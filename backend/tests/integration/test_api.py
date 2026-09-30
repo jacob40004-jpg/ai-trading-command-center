@@ -110,7 +110,7 @@ def test_health_and_ingestion_status(client):
         "environment": "development",
         "display_name": "Development profile ($10,000)",
     }
-    assert st["autonomy_stage"] == "A_read_only"
+    assert st["autonomy_stage"] == "B_ai_proposals"
 
 
 def test_quotes_carry_provenance(client):
