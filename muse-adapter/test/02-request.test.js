@@ -117,7 +117,7 @@ test('TEST 10b: sensitive VALUES (IDs, tokens, keys, emails, account-like number
     metaKey: 'LLM|0000000000|FAKE_FORMAT_EXAMPLE_ONLY',
     accountish: 'account 123456789 was used',
     email: 'someone@example.com',
-    prefixedKey: 'sk-abcdefghijklmnopqrstuvwx',
+    prefixedKey: 'sk-FAKE_PATTERN_ONLY_NOT_A_KEY',
     assignment: 'api_key=abc123def456',
     longToken: 'A'.repeat(48),
   };

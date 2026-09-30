@@ -33,7 +33,7 @@ test('TEST 15: a successful call creates a complete audit record', async () => {
   assert.deepEqual(a.validation_result, { request_valid: true, response_valid: true, forbidden_keys_found: [], unsupported_claims_removed: 0, external_sources_dropped: 0, stale_data_flag: false });
   assert.equal(a.failure_code, null);
   assert.equal(a.attempts, 1);
-  assert.deepEqual(a.token_usage, { prompt_tokens: 2500, completion_tokens: 800, cached_tokens: null });
+  assert.deepEqual(a.token_usage, { prompt_tokens: 2500, completion_tokens: 800, cached_tokens: null, reasoning_tokens: null });
   assert.equal(typeof a.estimated_cost_usd, 'number');
   assert.deepEqual(a.tools_enabled, []);
   assert.match(a.response_hash, /^[0-9a-f]{64}$/);
@@ -134,9 +134,9 @@ test('TEST 16c: no output channel leaks the credential across success and every 
 
 test('an audit record can never claim a tool was enabled, and drops any field it does not know', () => {
   const rec = buildAuditRecord({ tools_enabled: ['web_search', 'place_order'], outcome: 'ACCEPTED', snapshot_id: 'SYN-FIXTURE-0001',
-    api_key: 'FAKE_TEST_KEY_NOT_A_CREDENTIAL', raw_response: 'full model text', account_number: '123456789', snapshot: { secret: 1 } });
+    api_key: 'x-not-a-key', raw_response: 'full model text', account_number: '123456789', snapshot: { secret: 1 } });
   assert.deepEqual(rec.tools_enabled, []);
   for (const k of ['api_key', 'raw_response', 'account_number', 'snapshot']) assert.ok(!(k in rec), `${k} must be dropped`);
-  assert.ok(!JSON.stringify(rec).includes('FAKE_TEST_KEY_NOT_A_CREDENTIAL'));
+  assert.ok(!JSON.stringify(rec).includes('x-not-a-key'));
   assert.ok(!JSON.stringify(rec).includes('123456789'));
 });

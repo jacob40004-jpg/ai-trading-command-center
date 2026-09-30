@@ -4,7 +4,8 @@ import { ErrorCode } from '../src/index.js';
 import { snapshot, validResponse, completionPayload, recordingFetch, jsonResponse, newAdapter, fakeClock } from './helpers/fixtures.js';
 
 const other = n => { const s = snapshot(); s.snapshot_id = `SYN-FIXTURE-${String(n).padStart(4, '0')}`; return s; };
-const badBody = () => jsonResponse({ choices: [{ message: { content: 'not json' }, finish_reason: 'stop' }] });
+// Malformed CONTENT from an otherwise well-formed envelope. `model` is a required response field in Meta's schema, so it is present here.
+const badBody = () => jsonResponse({ model: 'muse-spark-1.3', choices: [{ message: { content: 'not json' }, finish_reason: 'stop' }] });
 
 test('identical requests are served from cache: no second API call, audit marks CACHE_HIT with its age', async () => {
   const fetchImpl = recordingFetch();

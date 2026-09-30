@@ -29,12 +29,13 @@ selection. Changing the list requires an explicit code change.
 
 ## Commands
 ```
-npm test                      # 89 tests, no network needed (loopback mock server only)
+npm test                      # 105 tests (1 opt-in live test is skipped by default); no network needed
 npm run coverage              # same, with coverage
 npm run inspect:security      # static proof of no path to brokers / orders / gate / agents / records
-MUSE_LIVE_SMOKE=1 META_MODEL_API_KEY=... npm test   # opt-in live call, synthetic fixture only (skipped by default)
+MUSE_LIVE_SMOKE=1 META_MODEL_API_KEY=... node scripts/live-smoke.mjs   # opt-in live call, synthetic fixture only, ONE request
 ```
 
 ## Files
 `src/` adapter code (15 modules) · `fixtures/` synthetic snapshot and example response · `test/` tests ·
-`scripts/security-inspect.mjs` static inspector.
+`scripts/security-inspect.mjs` static inspector · `scripts/live-smoke.mjs` opt-in live harness ·
+`COMPATIBILITY.md` Meta API verification record.

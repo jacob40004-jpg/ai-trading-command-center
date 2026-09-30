@@ -30,3 +30,20 @@ export function checkModelId(modelId) {
   }
   return ok({ modelId, ...ALLOWED_MODELS[modelId] });
 }
+
+// Meta documents the response `model` field as the "ID of the model that generated the completion".
+// The tier is encoded in that ID, so the ID the API reports is checked too: it must be the configured model
+// (or a dated snapshot of it, e.g. "muse-spark-1.3-<suffix>"). Anything else is discarded: no silent fallback,
+// no automatic selection of a newer or different model, and never a Contributor-tier model.
+export function checkReturnedModel(configuredId, returnedId) {
+  if (typeof returnedId !== 'string' || returnedId === '') {
+    return fail(ErrorCode.MODEL_MISMATCH, 'The API response did not report which model produced it, so the tier cannot be verified. Output discarded.');
+  }
+  if (returnedId.toLowerCase().includes('contributor')) {
+    return fail(ErrorCode.MODEL_BLOCKED_CONTRIBUTOR, 'The API reported a Contributor-tier model. Output discarded.');
+  }
+  if (returnedId === configuredId) return ok(returnedId);
+  const prefix = `${configuredId}-`;
+  if (returnedId.startsWith(prefix) && /^[a-z0-9][a-z0-9.\-]{0,40}$/.test(returnedId.slice(prefix.length))) return ok(returnedId);
+  return fail(ErrorCode.MODEL_MISMATCH, 'The API reported a different model than the one configured. Output discarded: no fallback and no automatic model substitution.');
+}

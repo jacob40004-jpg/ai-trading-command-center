@@ -7,7 +7,7 @@ import { isPlainObject } from './detectors.js';
 import { MODEL_JSON_SCHEMA } from './response-schema.js';
 
 // WHITELIST of request-body keys. Anything else (tools, tool_choice, functions, mcp, files, web_search_options, ...) is refused.
-export const ALLOWED_BODY_KEYS = Object.freeze(['model', 'messages', 'max_completion_tokens', 'reasoning_effort', 'response_format']);
+export const ALLOWED_BODY_KEYS = Object.freeze(['model', 'messages', 'max_completion_tokens', 'reasoning_effort', 'response_format', 'store']);
 const ALLOWED_ROLES = new Set(['developer', 'system', 'user']);
 export const ENDPOINT_PATH = '/chat/completions';
 
@@ -18,6 +18,7 @@ export function buildRequestBody({ modelId, messages, maxCompletionTokens, reaso
     max_completion_tokens: maxCompletionTokens,
     reasoning_effort: reasoningEffort,
     response_format: { type: 'json_schema', json_schema: { name: 'muse_review', strict: true, schema: MODEL_JSON_SCHEMA } },
+    store: false,   // documented default is false; sent explicitly so no request or output is stored for Meta's distillation/evals products
   };
 }
 
@@ -29,6 +30,7 @@ export function assertBodyAllowed(body) {
   if (!Array.isArray(body.messages) || body.messages.some(m => !isPlainObject(m) || !ALLOWED_ROLES.has(m.role) || typeof m.content !== 'string')) {
     throw new MuseError(ErrorCode.INTERNAL_ERROR, 'Messages must be plain text with developer, system or user roles only.');
   }
+  if (body.store !== false) throw new MuseError(ErrorCode.INTERNAL_ERROR, 'store must be explicitly false (no server-side storage of requests or outputs).');
   if (!isPlainObject(body.response_format) || body.response_format.type !== 'json_schema') {
     throw new MuseError(ErrorCode.INTERNAL_ERROR, 'response_format must be a json_schema.');
   }
@@ -138,6 +140,9 @@ export function extractCompletion(json) {
   if ((Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) || (msg.tool_calls != null && !Array.isArray(msg.tool_calls)) || msg.function_call != null) {
     throw new MuseError(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned a tool call although no tools were offered. Rejected.');
   }
+  if (Array.isArray(msg.annotations) && msg.annotations.length > 0) {
+    throw new MuseError(ErrorCode.TOOL_CALL_RETURNED, 'Muse returned search citations although search is not enabled. Rejected.');
+  }
   if (typeof msg.refusal === 'string' && msg.refusal.length > 0) throw new MuseError(ErrorCode.MODEL_REFUSED, 'Muse refused the request.');
   const fr = choice.finish_reason;
   if (fr === 'length') throw new MuseError(ErrorCode.RESPONSE_TRUNCATED, 'Muse output was cut off at the token limit. Rejected.');
@@ -151,6 +156,7 @@ export function extractCompletion(json) {
   const usage = u ? {
     prompt_tokens: int(u.prompt_tokens), completion_tokens: int(u.completion_tokens),
     cached_tokens: int(u.prompt_tokens_details?.cached_tokens),
+    reasoning_tokens: int(u.completion_tokens_details?.reasoning_tokens),   // counts toward max_completion_tokens
   } : null;
   return { content: msg.content, returnedModel, usage };
 }

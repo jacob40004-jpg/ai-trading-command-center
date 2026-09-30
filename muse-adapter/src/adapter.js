@@ -8,7 +8,7 @@
 import { ErrorCode, MuseError, RETRYABLE } from './errors.js';
 import { redactText } from './redact.js';
 import { ADAPTER_VERSION, resolveConfig, preflight } from './config.js';
-import { ALLOWED_MODELS } from './allowlist.js';
+import { ALLOWED_MODELS, checkReturnedModel } from './allowlist.js';
 import { validateSnapshot, assessFreshness, SNAPSHOT_VALIDATOR_VERSION } from './snapshot-schema.js';
 import { validateModelContent, RESPONSE_VALIDATOR_VERSION, RESPONSE_SCHEMA_VERSION } from './response-schema.js';
 import { PROMPT_VERSIONS, promptSha256, buildMessages } from './prompts.js';
@@ -120,7 +120,12 @@ export function createMuseAdapter({
         ctx.attempts++;
         try { comp = await client.createChatCompletion(body); break; }
         catch (e) {
-          if (e instanceof MuseError && RETRYABLE.has(e.code) && e.details?.noRetry !== true && attempt < cfg.retries) { await doSleep(cfg.retryDelayMs); continue; }
+          if (e instanceof MuseError && RETRYABLE.has(e.code) && e.details?.noRetry !== true && attempt < cfg.retries) {
+            const wait = Math.max(cfg.retryDelayMs, e.details?.retryAfterMs ?? 0);   // honour Meta's Retry-After before retrying
+            if (wait > cfg.maxRetryWaitMs) throw e;                                  // asked to wait longer than we will block: fail closed
+            await doSleep(wait);
+            continue;
+          }
           throw e;
         }
       }
@@ -134,9 +139,7 @@ export function createMuseAdapter({
       ctx.token_usage = ex.usage;
       ctx.estimated_cost_usd = estimateCostUsd(ex.usage, cfg.pricing);
       if (ctx.estimated_cost_usd != null) governor.recordSpend(ctx.estimated_cost_usd);
-      if (ex.returnedModel && ex.returnedModel.toLowerCase().includes('contributor')) {
-        throw new MuseError(ErrorCode.MODEL_BLOCKED_CONTRIBUTOR, 'The API reported a Contributor-tier model. Output discarded.');
-      }
+      must(checkReturnedModel(pf.modelId, ex.returnedModel));   // the reported model must be the configured one; never Contributor
       const vr = validateModelContent(ex.content, { snapshot: snap, mode });
       if (!vr.ok) {
         ctx.validation_result.forbidden_keys_found = vr.details?.forbidden_keys_found ?? [];
@@ -176,7 +179,10 @@ export function createMuseAdapter({
       try {
         if (stage === 'call') {
           if (err.code === ErrorCode.RATE_LIMITED) governor.imposeCooldown(err.details?.retryAfterMs ?? 60000);
-          else governor.recordFailure();
+          else {
+            governor.recordFailure();
+            if (err.details?.retryAfterMs) governor.imposeCooldown(err.details.retryAfterMs);   // 5xx with Retry-After: do not hammer the service
+          }
         } else if (stage === 'response') governor.recordFailure();
       } catch { /* the governor must never mask the original failure */ }
       ctx.snapshot_id ??= safeSnapshotId(snapshot);

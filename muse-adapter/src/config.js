@@ -25,6 +25,7 @@ export const DEFAULTS = Object.freeze({
   instructionRole: 'developer',     // per Meta's chat-completions documentation
   retries: 1,                       // one retry for TIMEOUT and SERVICE_UNAVAILABLE only
   retryDelayMs: 5000,
+  maxRetryWaitMs: 15000,            // Retry-After longer than this is not waited out: fail closed and cool down instead
   cacheTtlMs: 15 * 60 * 1000,
   minGapMs: 60 * 1000,
   dailyCallCap: 12,

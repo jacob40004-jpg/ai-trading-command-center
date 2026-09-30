@@ -24,7 +24,9 @@ test('the request on the wire: POST /v1/chat/completions, Bearer auth, whitelist
     assert.equal(q.headers['content-type'], 'application/json');
     const body = JSON.parse(q.body);
     for (const k of Object.keys(body)) assert.ok(ALLOWED_BODY_KEYS.includes(k), `unexpected body key ${k}`);
-    for (const forbidden of ['tools', 'tool_choice', 'functions', 'function_call', 'parallel_tool_calls', 'web_search_options', 'mcp_servers', 'stream', 'files']) assert.ok(!(forbidden in body), forbidden);
+    for (const forbidden of ['tools', 'tool_choice', 'functions', 'function_call', 'parallel_tool_calls', 'web_search_options', 'mcp_servers', 'stream', 'files',
+      'prompt_cache_retention', 'prompt_cache_key', 'safety_identifier', 'user', 'metadata', 'service_tier', 'previous_response_id', 'background', 'max_tokens', 'max_output_tokens']) assert.ok(!(forbidden in body), forbidden);
+    assert.equal(body.store, false, 'store must be explicitly false');
     assert.equal(body.model, 'muse-spark-1.3');
     assert.equal(body.max_completion_tokens, 2500);
     assert.equal(body.reasoning_effort, 'low');
@@ -40,7 +42,8 @@ test('the request on the wire: POST /v1/chat/completions, Bearer auth, whitelist
 test('assertBodyAllowed refuses tools, functions, MCP, extra keys, tool-role messages and non-schema formats', () => {
   const good = () => buildRequestBody({ modelId: 'muse-spark-1.3', messages: [{ role: 'developer', content: 'a' }, { role: 'user', content: 'b' }], maxCompletionTokens: 100, reasoningEffort: 'low' });
   assert.doesNotThrow(() => assertBodyAllowed(good()));
-  for (const extra of [{ tools: [] }, { tool_choice: 'auto' }, { functions: [] }, { mcp_servers: [] }, { stream: true }, { web_search_options: {} }, { file_ids: ['f'] }, { input: 'x' }, { previous_response_id: 'r' }]) {
+  for (const extra of [{ tools: [] }, { tool_choice: 'auto' }, { functions: [] }, { mcp_servers: [] }, { stream: true }, { web_search_options: {} }, { file_ids: ['f'] }, { input: 'x' }, { previous_response_id: 'r' },
+    { prompt_cache_retention: '24h' }, { prompt_cache_retention: 'in_memory' }, { prompt_cache_key: 'k' }, { safety_identifier: 'u' }, { user: 'u' }, { metadata: {} }, { service_tier: 'flex' }, { max_tokens: 5 }, { max_output_tokens: 5 }, { background: true }]) {
     assert.throws(() => assertBodyAllowed({ ...good(), ...extra }), /not permitted/);
   }
   assert.throws(() => assertBodyAllowed({ ...good(), messages: [{ role: 'tool', content: 'x' }] }), /plain text/);
