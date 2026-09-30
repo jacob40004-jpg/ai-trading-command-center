@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "SYN-FIXTURE-0001",
+  "data_origin": "SYNTHETIC_TEST_FIXTURE",
+  "synthetic": true,
+  "created_at": "2000-01-03T15:00:00Z",
+  "symbol": "SPY",
+  "market": {
+    "price": 512.34,
+    "day_change_pct": 0.4,
+    "quote_timestamp": "2000-01-03T14:59:58Z",
+    "quote_session": "REGULAR",
+    "vix": 18.5,
+    "vix_change_pct": -1.2,
+    "regime": { "name": "SYNTHETIC RANGE", "volatility": "CONTRACTING", "momentum": "FLAT" },
+    "expected_move": { "value": 4.2, "expiration": "2000-01-04", "basis": "synthetic test value" },
+    "support": [508.0, 505.5],
+    "resistance": [516.0, 519.25]
+  },
+  "options": { "atm_iv": 0.16, "skew": 3.1, "pcr_volume": 0.92, "pcr_oi": 1.05, "term_structure": null },
+  "events": [
+    { "name": "SYNTHETIC CPI RELEASE", "at": "2000-01-04T13:30:00Z", "impact": "HIGH" },
+    { "name": "SYNTHETIC FED SPEAKER", "at": "2000-01-05T18:00:00Z", "impact": "MEDIUM" }
+  ],
+  "agents": {
+    "astra": { "direction": "BULLISH", "score": 62, "score_type": "MODEL_SCORE", "thesis": "Synthetic uptrend continues above the synthetic 20-day average.", "evidence": ["Synthetic price above synthetic VWAP", "Synthetic breadth positive"], "freshness": "FRESH" },
+    "lyra": { "direction": "NEUTRAL", "score": 41, "score_type": "MODEL_SCORE", "thesis": "Synthetic options positioning is balanced.", "evidence": ["Synthetic put-call ratio near 1"], "freshness": "FRESH" },
+    "atlas": { "direction": "NEUTRAL", "score": 35, "score_type": "MODEL_SCORE", "thesis": "Synthetic macro calendar shows a high-impact release inside the window.", "evidence": ["Synthetic CPI release before the synthetic expected-move date"], "freshness": "FRESH" },
+    "nyx": { "attack": 48, "score_type": "MODEL_SCORE", "target": "BULLISH", "strongest_attack": "Synthetic resistance sits just above price and the synthetic CPI release lands before the window ends.", "evidence": ["Synthetic resistance 516.0", "Synthetic high-impact event"], "freshness": "FRESH" },
+    "sol": { "direction": "BULLISH", "score": 57, "score_type": "MODEL_SCORE", "thesis": "Synthetic thesis: mild uptrend inside a range, with resistance overhead.", "agreement": { "agree": ["ASTRA"], "disagree": ["LYRA"], "no_data": [] }, "invalidation": "Synthetic invalidation: a break below the first synthetic support level.", "freshness": "FRESH" },
+    "luna": { "risk_level": "MODERATE", "veto": "NO", "veto_reasons": [], "open_book_risk_pct": 4.0, "freshness": "FRESH" }
+  },
+  "trade_gate": { "status": "REVIEW REQUIRED", "decision": "PASS", "reasons": ["Synthetic warning: high-impact event before expiration"] },
+  "request": { "mode": "ADVERSARIAL", "prompt_version": "muse-m2-adversarial-v1" }
+}
