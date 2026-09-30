@@ -1,0 +1,15 @@
+{
+  "name": "tcc-snapshot-m3a",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M3A: deterministic sanitized TCC snapshot generator. Pure local transformation. NO network, NO Muse/Meta call, NO broker capability. Zero dependencies.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test --test-timeout=30000 test/*.test.js",
+    "coverage": "node --test --test-timeout=30000 --experimental-test-coverage --test-coverage-include='src/**' test/*.test.js",
+    "inspect:isolation": "node scripts/inspect.mjs",
+    "generate": "node bin/generate.mjs"
+  },
+  "dependencies": {}
+}
