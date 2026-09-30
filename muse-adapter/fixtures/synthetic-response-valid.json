@@ -1,0 +1,36 @@
+{
+  "snapshot_id": "SYN-FIXTURE-0001",
+  "mode": "ADVERSARIAL",
+  "market_assessment": {
+    "summary": "Synthetic range-bound tape with contracting volatility and a high-impact release ahead.",
+    "scenarios": [
+      { "name": "RANGE", "description": "Price stays between the synthetic support and resistance levels." },
+      { "name": "BEARISH", "description": "A reaction to the synthetic release pushes price below the first support." }
+    ],
+    "limits": "Assessment uses only the synthetic snapshot. No external research was performed."
+  },
+  "supporting_evidence": [
+    { "claim": "VIX is moderate and falling in the snapshot.", "evidence_type": "SNAPSHOT_FIELD", "reference": "market.vix", "as_of": null },
+    { "claim": "A high-impact event sits inside the expected-move window.", "evidence_type": "SNAPSHOT_FIELD", "reference": "events[0].name", "as_of": null }
+  ],
+  "contradictions": [
+    { "description": "ASTRA leans bullish while LYRA is neutral, and NYX rates its attack near the middle of the scale.", "between": ["agents.astra", "agents.lyra"] }
+  ],
+  "missing_information": [
+    { "item": "Term structure", "why_it_matters": "Front-month event premium cannot be separated from the term curve." }
+  ],
+  "event_risks": [
+    { "event": "Synthetic CPI release", "time": "2000-01-04T13:30:00Z", "note": "Falls before the synthetic expected-move expiration.", "source": "events[0]" }
+  ],
+  "thesis_challenges": [
+    { "claim": "The thesis assumes resistance holds, yet the high-impact release lands before the window ends.", "evidence_ref": "events[0].name", "severity": "MEDIUM", "does_not_prove": "That price will break resistance. It only shows the thesis leans on a level that an event could move." },
+    { "claim": "SOL's strength score is modest and one agent disagrees.", "evidence_ref": "agents.sol.agreement.disagree", "severity": "LOW", "does_not_prove": "That the disagreeing agent is correct." }
+  ],
+  "review_flags": [ { "note": "An event inside the window may deserve human review.", "severity": "WATCH" } ],
+  "uncertainty": {
+    "overall": "MEDIUM",
+    "sections": { "market_assessment": "MEDIUM", "contradictions": "LOW", "event_risks": "MEDIUM", "thesis_challenges": "MEDIUM" },
+    "reason": "Synthetic data with no external sources."
+  },
+  "sources": []
+}

@@ -1,0 +1,14 @@
+{
+  "name": "muse-adapter-m2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ISOLATED Meta Muse adapter (M2). Synthetic fixtures only. Not connected to the SPY Trading OS, Robinhood, or any broker. Zero dependencies.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test --test-timeout=30000 test/*.test.js",
+    "coverage": "node --test --test-timeout=30000 --experimental-test-coverage test/*.test.js",
+    "inspect:security": "node scripts/security-inspect.mjs"
+  },
+  "dependencies": {}
+}
