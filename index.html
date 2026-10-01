@@ -3022,7 +3022,7 @@ async function loadChainFor(exp){
   const inst=S.cinst[exp];
   if(!inst||Math.abs(inst.P-P)>4){
     const chainId=S.chainId||SPY_CHAIN; const lo=P-25, hi=P+25;
-    const grab=async type=>{ let out=[], cursor=null; for(let i=0;i<8;i++){ const inp={chain_id:chainId, expiration_dates:exp, type}; if(cursor) inp.cursor=cursor; const d=await rh("get_option_instruments",inp); const ins=(d&&d.instruments)||[]; out=out.concat(ins.filter(x=>+x.strike_price>=lo&&+x.strike_price<=hi)); const mx=ins.length?Math.max(...ins.map(x=>+x.strike_price)):0; if(mx>=hi) break; cursor=nextCursor(d); if(!cursor) break; } return out; };
+    const grab=async type=>{ let out=[], cursor=null; for(let i=0;i<8;i++){ const inp={chain_id:chainId, expiration_dates:exp, type}; if(cursor) inp.cursor=cursor; const d=await rh("get_option_instruments",inp); const ins=(d&&d.instruments)||[]; out=out.concat(ins.filter(x=>+x.strike_price>=lo&&+x.strike_price<=hi)); const mx=ins.length?Math.max(...ins.map(x=>+x.strike_price)):0; if(mx>=hi) break; cursor=nextCursor(d&&d.next); if(!cursor) break; } return out; };
     const [calls,puts]=await Promise.all([grab("call"),grab("put")]);
     if(!calls.length&&!puts.length) throw {message:`No SPY contracts found for ${exp}`};
     S.cinst[exp]={exp,P,list:calls.concat(puts)};
