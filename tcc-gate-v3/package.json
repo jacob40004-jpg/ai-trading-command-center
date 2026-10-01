@@ -1,0 +1,3 @@
+{ "name": "tcc-gate-v3-tests", "private": true, "type": "module",
+  "description": "Trade Gate v3 (hard rules) tests and BUILD v29 protection checks for the single-file TCC index.html. No network.",
+  "scripts": { "test": "node --test --test-timeout=60000 test/*.test.js" } }
