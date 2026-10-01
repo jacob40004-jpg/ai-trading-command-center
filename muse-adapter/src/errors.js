@@ -33,6 +33,13 @@ export const ErrorCode = Object.freeze({
   TOOL_CALL_RETURNED: 'TOOL_CALL_RETURNED',
   MODEL_REFUSED: 'MODEL_REFUSED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  // M3B: gates for sanitized TCC snapshots. Every one of these fails BEFORE any network activity.
+  APPROVAL_MISSING: 'APPROVAL_MISSING',
+  APPROVAL_MISMATCH: 'APPROVAL_MISMATCH',
+  APPROVAL_EXPIRED: 'APPROVAL_EXPIRED',
+  APPROVAL_REUSED: 'APPROVAL_REUSED',
+  PRIVACY_CONTROL_FAILED: 'PRIVACY_CONTROL_FAILED',
+  AUDIT_FAILED: 'AUDIT_FAILED',
 });
 
 // Only transient service faults are retried (once, per config). Nothing here can create a trading action.

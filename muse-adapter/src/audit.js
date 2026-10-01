@@ -51,3 +51,36 @@ export class AuditLog {
   get size() { return this.#records.length; }
   toJsonLines() { return this.#records.map(r => JSON.stringify(r)).join('\n'); }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// M3B: audit record v2 for sanitized TCC snapshots. Metadata and hashes ONLY: never the snapshot, the prompt, the
+// completion, the API key, credentials, or any account or broker identifier. Two phases per request:
+// PRE_SEND (written before any network activity; failure blocks the send) and FINAL.
+export const TCC_AUDIT_SCHEMA_VERSION = 2;
+export const TCC_AUDIT_FIELDS = Object.freeze([
+  'audit_id', 'audit_schema_version', 'audit_phase', 'adapter_version', 'tcc_path_version', 'data_origin',
+  'request_timestamp', 'response_timestamp', 'latency_ms',
+  'snapshot_id', 'snapshot_sha256', 'snapshot_schema', 'snapshot_schema_version', 'snapshot_bytes', 'freshness_age_s',
+  'mode', 'declared_prompt_version', 'prompt_version_used', 'prompt_sha256',
+  'provider', 'api', 'tier', 'model_id_configured', 'model_id_returned', 'endpoint',
+  'request_payload_sha256', 'request_bytes', 'response_bytes',
+  'approval_id', 'approval_bound',
+  'store_false_sent', 'store_false_status', 'tools_enabled', 'tool_fields_sent',
+  'retries_allowed', 'attempts', 'cache_used',
+  'outcome', 'failure_code', 'failure_reason', 'validation_result',
+  'http_status', 'provider_request_id', 'finish_reason', 'tool_calls_count',
+  'token_usage', 'estimated_cost_usd', 'response_hash', 'validator_versions',
+]);
+
+export function buildTccAuditRecord(fields, secrets = []) {
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+  const raw = { audit_id: `AUD-${stamp}-${randomBytes(4).toString('hex')}`, audit_schema_version: TCC_AUDIT_SCHEMA_VERSION, ...fields };
+  raw.model_id_configured = printable(raw.model_id_configured);
+  raw.model_id_returned = printable(raw.model_id_returned);
+  if (typeof raw.failure_reason === 'string') raw.failure_reason = raw.failure_reason.slice(0, 300);
+  const picked = {};
+  for (const k of TCC_AUDIT_FIELDS) picked[k] = raw[k] === undefined ? null : raw[k];
+  picked.tools_enabled = [];          // by construction
+  picked.tool_fields_sent = false;    // the body whitelist makes a tool field impossible
+  return deepFreeze(scrub(picked, secrets));
+}

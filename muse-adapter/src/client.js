@@ -1,6 +1,7 @@
 // Meta Model API client (Chat Completions). POST https://api.meta.ai/v1/chat/completions with a Bearer key.
 // This client can only do ONE thing: send a text-only chat completion with a structured-output schema.
 // It has no tool, function, MCP, file, computer-use or web-search capability, and it never follows redirects.
+import { createHash } from 'node:crypto';
 import { ErrorCode, MuseError } from './errors.js';
 import { checkBaseUrl } from './config.js';
 import { isPlainObject } from './detectors.js';
@@ -11,13 +12,13 @@ export const ALLOWED_BODY_KEYS = Object.freeze(['model', 'messages', 'max_comple
 const ALLOWED_ROLES = new Set(['developer', 'system', 'user']);
 export const ENDPOINT_PATH = '/chat/completions';
 
-export function buildRequestBody({ modelId, messages, maxCompletionTokens, reasoningEffort }) {
+export function buildRequestBody({ modelId, messages, maxCompletionTokens, reasoningEffort, schema = MODEL_JSON_SCHEMA, schemaName = 'muse_review' }) {
   return {
     model: modelId,
     messages,
     max_completion_tokens: maxCompletionTokens,
     reasoning_effort: reasoningEffort,
-    response_format: { type: 'json_schema', json_schema: { name: 'muse_review', strict: true, schema: MODEL_JSON_SCHEMA } },
+    response_format: { type: 'json_schema', json_schema: { name: schemaName, strict: true, schema } },
     store: false,   // documented default is false; sent explicitly so no request or output is stored for Meta's distillation/evals products
   };
 }
@@ -35,6 +36,10 @@ export function assertBodyAllowed(body) {
     throw new MuseError(ErrorCode.INTERNAL_ERROR, 'response_format must be a json_schema.');
   }
 }
+
+// M3B: the exact bytes that go on the wire, and their hash. Approval binds to this hash; the client re-checks it before fetch.
+export const serializeBody = body => JSON.stringify(body);
+export const payloadSha256 = body => createHash('sha256').update(serializeBody(body)).digest('hex');
 
 function parseRetryAfter(v) {
   if (v == null) return undefined;
@@ -79,11 +84,15 @@ export function createMetaClient({ apiKey, baseUrl, fetchImpl, timeoutMs, maxReq
   const doFetch = fetchImpl ?? globalThis.fetch;
   if (typeof doFetch !== 'function') throw new MuseError(ErrorCode.CONFIG_INVALID, 'No fetch implementation is available.');
 
-  async function createChatCompletion(body) {
+  async function createChatCompletion(body, { expectedPayloadSha256 } = {}) {
     assertBodyAllowed(body);
-    const payload = JSON.stringify(body);
+    const payload = serializeBody(body);
     const requestBytes = Buffer.byteLength(payload);
     if (requestBytes > maxRequestBodyBytes) throw new MuseError(ErrorCode.REQUEST_TOO_LARGE, `Request body is ${requestBytes} bytes; the limit is ${maxRequestBodyBytes}.`);
+    const sentSha = createHash('sha256').update(payload).digest('hex');
+    if (expectedPayloadSha256 !== undefined && sentSha !== expectedPayloadSha256) {
+      throw new MuseError(ErrorCode.APPROVAL_MISMATCH, 'The request about to be sent is not byte-identical to the approved payload. Nothing was sent.');
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -112,12 +121,14 @@ export function createMetaClient({ apiKey, baseUrl, fetchImpl, timeoutMs, maxReq
       }
 
       const status = res.status;
+      const rid = res.headers.get('x-request-id');
+      const providerRequestId = typeof rid === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(rid) ? rid : null;
       if (status === 200) {
         let json;
-        try { json = JSON.parse(text); } catch { throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Provider response is not valid JSON.'); }
-        return { status, json, requestBytes, responseBytes: bytes };
+        try { json = JSON.parse(text); } catch { throw new MuseError(ErrorCode.RESPONSE_MALFORMED, 'Provider response is not valid JSON.', { status, providerRequestId, responseBytes: bytes }); }
+        return { status, json, requestBytes, responseBytes: bytes, payloadSha256: sentSha, providerRequestId };
       }
-      const info = providerErrorInfo(text);
+      const info = { ...providerErrorInfo(text), providerRequestId, responseBytes: bytes };
       const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
       if (status === 401 || status === 403) throw new MuseError(ErrorCode.AUTH_FAILED, `Muse rejected the credential or permissions (HTTP ${status}).`, { status, ...info });
       if (status === 429) throw new MuseError(ErrorCode.RATE_LIMITED, 'Muse rate limit reached (HTTP 429).', { status, retryAfterMs, ...info });
@@ -168,4 +179,15 @@ export function extractCompletion(json) {
   if (fr !== 'stop') throw reject(ErrorCode.RESPONSE_MALFORMED, 'Muse finished for an unexpected reason.');
   if (typeof msg.content !== 'string') throw reject(ErrorCode.RESPONSE_MALFORMED, 'Muse message has no text content.');
   return { content: msg.content, ...meta };
+}
+
+// M3B diagnostics for the audit record (never content): the finish reason and how many tool calls the reply attempted.
+export function readEnvelopeDiagnostics(json) {
+  try {
+    const choice = isPlainObject(json) && Array.isArray(json.choices) ? json.choices[0] : undefined;
+    const msg = isPlainObject(choice) && isPlainObject(choice.message) ? choice.message : {};
+    const fr = isPlainObject(choice) && typeof choice.finish_reason === 'string' && /^[a-z_]{1,32}$/.test(choice.finish_reason) ? choice.finish_reason : null;
+    const tc = Array.isArray(msg.tool_calls) ? msg.tool_calls.length : msg.tool_calls != null || msg.function_call != null ? 1 : 0;
+    return { finishReason: fr, toolCallsCount: tc };
+  } catch { return { finishReason: null, toolCallsCount: null }; }
 }

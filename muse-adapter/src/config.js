@@ -5,6 +5,8 @@ import { ErrorCode, fail, ok } from './errors.js';
 import { checkModelId } from './allowlist.js';
 
 export const ADAPTER_VERSION = 'muse-adapter-m2-0.1.0';
+// M3B: version of the TCC-snapshot acceptance path, recorded in every TCC audit record (the M2 synthetic path keeps ADAPTER_VERSION).
+export const TCC_PATH_VERSION = 'muse-adapter-m3b-tcc-0.1.0';
 
 // Environment variables read by this package (nothing else is ever read from the environment).
 export const ENV = Object.freeze({
@@ -13,6 +15,8 @@ export const ENV = Object.freeze({
   TIMEOUT_MS: 'MUSE_TIMEOUT_MS',
   MAX_COMPLETION_TOKENS: 'MUSE_MAX_COMPLETION_TOKENS',
   REASONING_EFFORT: 'MUSE_REASONING_EFFORT',
+  // M3B: accepting sanitized TCC snapshots is OFF unless this is exactly "1". Environment only; no override can set it.
+  TCC_SNAPSHOTS_ENABLED: 'MUSE_TCC_SNAPSHOTS_ENABLED',
 });
 
 export const DEFAULTS = Object.freeze({
@@ -82,7 +86,13 @@ export function resolveConfig(env = {}, overrides = {}) {
 
   // The model ID comes from configuration ONLY. There is no default here, on purpose.
   const modelId = Object.hasOwn(overrides, 'modelId') ? overrides.modelId : env[ENV.MODEL_ID];
-  return Object.freeze({ ...merged, modelId, apiKey, errors: Object.freeze(errors) });
+
+  // Feature flag for real-derived TCC snapshots: "1" enables, unset / "" / "0" disables, anything else is a configuration error.
+  const flag = env[ENV.TCC_SNAPSHOTS_ENABLED];
+  let tccSnapshotsEnabled = false;
+  if (flag === '1') tccSnapshotsEnabled = true;
+  else if (flag !== undefined && flag !== '' && flag !== '0') errors.push(`${ENV.TCC_SNAPSHOTS_ENABLED} must be "1" or "0"`);
+  return Object.freeze({ ...merged, modelId, apiKey, tccSnapshotsEnabled, errors: Object.freeze(errors) });
 }
 
 export function checkBaseUrl(url, allowLoopbackForTests = false) {
@@ -98,10 +108,14 @@ export function checkBaseUrl(url, allowLoopbackForTests = false) {
 }
 
 // Fail-closed preflight. Runs before any snapshot is looked at or any request is built.
-export function preflight(cfg, { allowLoopbackForTests = false } = {}) {
+export function preflight(cfg, { allowLoopbackForTests = false, requireKey = true } = {}) {
   if (cfg.errors.length) return fail(ErrorCode.CONFIG_INVALID, `Invalid configuration: ${cfg.errors.join('; ')}`);
   const model = checkModelId(cfg.modelId);
   if (!model.ok) return model;
+  if (!requireKey) {   // offline preparation (dry run) only: nothing is sent, so no credential is needed or read
+    const b = checkBaseUrl(cfg.baseUrl, allowLoopbackForTests);
+    return b.ok ? ok({ modelId: model.value.modelId, tier: model.value.tier, baseUrl: b.value }) : b;
+  }
   if (!cfg.apiKey) {
     return fail(ErrorCode.API_KEY_MISSING, `Muse integration unavailable: no API credential is configured (set ${ENV.API_KEY}). No request was sent.`);
   }

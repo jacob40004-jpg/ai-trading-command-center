@@ -88,3 +88,14 @@ envelope's `model` and `usage`.
 **Why not the alternatives:** a smaller schema cannot help (the schema is ~3.4 KB of input and the smallest valid reply is ~125 tokens; the failure happened before any output). Lowering effort to `minimal` is the documented next lever but changes analysis depth that M4 will depend on, and there is no evidence yet of how much `low` actually needs; the retry's audit record will now provide that. Streaming is the documented remedy for the non-streaming time limit but is a larger design change.
 
 **New uncertainty U8:** Meta documents a non-streaming server time limit (HTTP 504) without stating its value. 37.5 s succeeded. A reply that needs ~90 s may hit it; if so, the next options are `reasoning_effort: minimal` (config only) or streaming (code change).
+
+## M3B additions (2026-09-30)
+
+- No new provider parameters. The request body is still limited to `model`, `messages`, `max_completion_tokens`,
+  `reasoning_effort`, `response_format`, `store` (whitelist enforced by the client for both paths).
+- TCC requests use a second strict JSON schema, `muse_review_tcc` (response schema v2), which follows the same Meta
+  structured-output rules as v1 (every object closed, every property required; checked by `test/14`).
+- Captured from the response when Meta returns them: HTTP status, `x-request-id`, `finish_reason`, tool-call count,
+  `usage` (prompt, completion, cached, reasoning tokens). Missing values are recorded as `null`, never estimated.
+- M2.6C historical note: finish_reason `stop`, ~42.6 s latency; token counts were not reliably saved in that evidence.
+- `store: false` remains mandatory and is **not** Zero Data Retention (see README, M3B section).

@@ -1,0 +1,3 @@
+# Audit records are written OUTSIDE the repository (default ~/.muse-audit). These patterns are a backstop.
+.muse-audit/
+muse-audit-*.jsonl

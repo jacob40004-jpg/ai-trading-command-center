@@ -12,6 +12,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ALLOWED_BUILTINS = new Set(['node:crypto', 'node:util']);
 const NETWORK_FILE = 'client.js';                 // the only module allowed to touch fetch
 const VOCAB_EXEMPT = new Set(['detectors.js']);   // pure deny-list data: must have zero imports (verified below)
+// M3B: only these modules may import the network client. Validators, templates, prompts, schemas and audit may not.
+const CLIENT_IMPORTERS = new Set(['adapter.js', 'index.js']);
+const TCC_FLAG = 'MUSE_TCC_SNAPSHOTS_ENABLED';       // the feature flag name may be read in exactly one module
+const TCC_FLAG_OWNER = 'config.js';
 
 const BANNED_CODE = [
   ['eval', /\beval\s*\(/], ['Function constructor', /\bnew\s+Function\b|\bFunction\s*\(/],
@@ -64,6 +68,14 @@ export function runInspection({ srcDir = join(ROOT, 'src'), pkgPath = join(ROOT,
   }
   for (const f of VOCAB_EXEMPT) {
     if (graph[f] && graph[f].length) findings.push(`${f}: exempt deny-list module must have no imports`);
+  }
+  // M3B rules
+  for (const [f, specs] of Object.entries(graph)) {
+    if (!CLIENT_IMPORTERS.has(f) && specs.includes('./client.js')) findings.push(`${f}: only ${[...CLIENT_IMPORTERS].join(' and ')} may import the network client`);
+  }
+  for (const f of files) {
+    const code = stripComments(readFileSync(join(srcDir, f), 'utf8'));
+    if (f !== TCC_FLAG_OWNER && code.includes(TCC_FLAG)) findings.push(`${f}: the TCC feature flag may only be read in ${TCC_FLAG_OWNER}`);
   }
   // package manifest: zero dependencies of any kind
   if (existsSync(pkgPath)) {
