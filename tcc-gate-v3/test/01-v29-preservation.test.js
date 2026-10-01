@@ -18,11 +18,15 @@ export const ALLOWED_CHANGE = new Set([
   // Decision Records
   's1:DR_SCHEMA#0', 's1:drLuna#0', 's1:drGate#0', 's1:drGateMerge#0', 's1:drGateCtx#0', 's1:drTrade#0', 's1:drEmFor#0', 's1:drRel#0',
   's1:drCaptureScheduled#0', 's1:drGateTrade#0', 's1:drRecordPaper#0', 's1:drRecordGate#0', 's1:drDetail#0', 's1:drResolve#0',
+  // v30 correction pass (approved): canonical book risk feeds LUNA (watcher) + account-risk card; neutral export header; BUILD label
+  's1:watcher#0', 's1:accountRiskBlock#0', 's1:drExport#0', 's1:BUILD#0',
 ]);
 // New top-level declarations the implementation may add (names only; anything else is a failure).
 export const ALLOWED_NEW = new Set(['HARD_RULES', 'HARD_RULES_HASH', 'HARD_RULES_POLICY', 'hrFreeze', 'hrHash', 'etDateOf', 'calendarDte', 'toCents',
   'bookRisk', 'hardInputFrom', 'evaluateHardRules', 'finalizeGate', 'advisoryChecks', 'gateCondor', 'canonicalEM', 'classifyEM',
-  'hardAcctState', 'loadChainFor', 'eligibleExps', 'loadEligibleChain'].map(n => `s1:${n}#0`));
+  'hardAcctState', 'loadChainFor', 'eligibleExps', 'loadEligibleChain',
+  // v30 correction pass
+  'canonicalBookRisk', 'paperAcctState', 'demoStamp', 'PAPER_START_EQUITY'].map(n => `s1:${n}#0`));
 
 const base = readBaseline(), cur = readCurrent();
 const B = regions(base), C = regions(cur);
@@ -32,6 +36,11 @@ test('the pinned baseline is exactly the published BUILD v29', () => {
   assert.equal(sha256(Buffer.from(base, 'utf8')), BASELINE_SHA256);
   assert.equal(Buffer.byteLength(base), BASELINE_BYTES);
   assert.match(base, /BUILD="v29"/);
+});
+
+test('the shipped build is v30 (the frozen v29 fingerprint above remains the baseline evidence)', () => {
+  assert.match(cur, /const BUILD="v30";/);
+  assert.ok(!/BUILD="v29"/.test(cur));
 });
 
 test('HTML, CSS and markup outside <script> are byte-identical to v29', () => {

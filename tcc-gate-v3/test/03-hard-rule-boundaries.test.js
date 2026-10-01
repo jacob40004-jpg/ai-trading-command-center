@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadEngine } from '../lib/engine.mjs';
-import { NOW, vertical, book, hard, res } from '../lib/fixtures.mjs';
+import { NOW, vertical, book, hard, res, state } from '../lib/fixtures.mjs';
 const E = loadEngine();
 const R = (pr, o, id) => res(hard(E, pr, o), id);
 const J = x => JSON.parse(JSON.stringify(x));   // values created inside the engine's VM realm
@@ -71,11 +71,15 @@ test('ACCOUNT STATE: missing, zero, negative, non-finite equity; stale, future o
     [{ equity: null }, /equity missing/], [{ equity: 0 }, /zero or negative/], [{ equity: -5 }, /zero or negative/], [{ equity: NaN }, /equity missing/],
     [{ equity: Infinity }, /equity missing/], [{ fetchedAt: null }, /timestamp missing/], [{ fetchedAt: NOW - 180_001 }, /180 s old \(limit 180 s\)|181 s old/],
     [{ fetchedAt: NOW + 6000 }, /in the future/], [{ acctCycle: 'C1', posCycle: 'C2' }, /same refresh cycle/], [{ posCycle: null }, /same refresh cycle/],
-    [{ book: { status: 'UNKNOWN', existing_max_loss_cents: null, reason: 'unpaired short' } }, /book risk unknown: unpaired short/],
-    [{ book: book(-1) }, /max loss invalid/], [{ book: book(1.5) }, /max loss invalid/], [{ book: null }, /book risk unknown: book risk not computed/],
+    [{ loose: [{ sym: 'SPY', side: 'short', kind: 'call', strike: 790, exp: '2026-10-09', qty: 1 }] }, /book risk UNKNOWN: unpaired short SPY call 790/],
+    [{ book: null }, /book risk UNKNOWN: book risk not computed/], [{ context: null }, /account context missing/],
   ];
   for (const [o, re] of bad) { const r = R(vertical(), o, 'HR-BOOK-RISK'); assert.equal(r.result, 'INVALID_INPUT', JSON.stringify(o)); assert.match(r.reason, re); }
   assert.equal(R(vertical(), { fetchedAt: NOW - 180_000 }, 'HR-BOOK-RISK').result, 'PASS', 'exactly 180 s old is still fresh');
+  // a tampered stored book (negative / fractional max loss, wrong context) is rejected by the evaluator itself
+  const inp = J(E.hardInputFrom(vertical(), { now: NOW, acctState: state() }));
+  for (const [k, v, re] of [['max_loss_cents', -1, /max loss invalid/], ['max_loss_cents', 1.5, /max loss invalid/], ['account_context', 'PAPER', /different account context/], ['status', 'VALID?', /book risk VALID\?/]]) {
+    const t = J(inp); t.book[k] = v; const r = E.evaluateHardRules(t).results[0]; assert.equal(r.result, 'INVALID_INPUT', k); assert.match(r.reason, re); }
   assert.equal(R(vertical(), { fetchedAt: NOW + 5000 }, 'HR-BOOK-RISK').result, 'PASS', 'within the 5 s clock-skew allowance');
 });
 
@@ -94,7 +98,7 @@ test('MULTIPLE simultaneous hard failures are all reported (the original 0DTE / 
 });
 
 test('an input not produced for this exact rule set (tampered version/hash) fails every rule', () => {
-  const inp = JSON.parse(JSON.stringify(E.hardInputFrom(vertical(), { now: NOW, acctState: { account: { value: 1000, fetchedAt: NOW, cycle: 'C' }, positionsCycle: 'C', book: book(0) } })));
+  const inp = JSON.parse(JSON.stringify(E.hardInputFrom(vertical(), { now: NOW, acctState: state() })));
   assert.equal(E.evaluateHardRules(inp).passed, true);
   for (const k of ['rules_hash', 'rules_version', 'rules_id']) { const t = { ...inp, [k]: k === 'rules_version' ? 2 : 'x' }; const h = E.evaluateHardRules(t); assert.equal(h.passed, false); assert.ok(h.results.every(r => r.result === 'INVALID_INPUT')); }
   assert.equal(E.evaluateHardRules(null).passed, false);

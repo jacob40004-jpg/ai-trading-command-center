@@ -34,7 +34,9 @@ test('RECONSTRUCTION: re-evaluating the stored normalized inputs reproduces ever
     assert.deepEqual(J(E.evaluateHardRules(H.inputs)), H, `scenario ${i} reproduces exactly`);
     assert.equal(H.rules_hash, E.HARD_RULES_HASH);
     for (const r of H.results) for (const k of ['rule_id', 'metric', 'operator', 'threshold', 'unit', 'observed', 'result', 'reason']) assert.ok(k in r, `${r.rule_id}.${k}`);
-    for (const k of ['eval_time_ms', 'eval_date_et', 'account_fetched_at_ms', 'account_cycle', 'positions_cycle', 'equity_cents', 'book', 'rules_hash']) assert.ok(k in H.inputs, k);
+    for (const k of ['eval_time_ms', 'eval_date_et', 'account_context', 'book', 'rules_hash']) assert.ok(k in H.inputs, k);
+    for (const k of ['status', 'max_loss_cents', 'equity_cents', 'risk_basis_points', 'as_of', 'cycle_id', 'account_context']) assert.ok(k in H.inputs.book, `book.${k}`);
+    assert.deepEqual(rec.bookRisk, H.inputs.book, 'the record stores the same canonical book the hard rule evaluated');
     assert.equal(rec.decision, H.passed ? rec.decision : 'REJECT');
   }
 });

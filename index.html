@@ -975,7 +975,7 @@ function skeptic(m, target, ch, events, optionsOut){
 function watcher(pos, acct, m, ctx){
   const ev=[]; const out=[];
   const eq = acct && isNum(acct.value) ? acct.value : null;
-  let tml=0, tpl=0, callML=0, putML=0, g={delta:0,gamma:0,theta:0,vega:0}, gk=true;
+  let tpl=0, g={delta:0,gamma:0,theta:0,vega:0}, gk=true;
   (pos||[]).forEach(p=>{
     const isCall = p.kind==="call";
     const dist = isNum(m.price) ? (isCall ? p.short-m.price : m.price-p.short) : null;
@@ -1000,24 +1000,26 @@ function watcher(pos, acct, m, ctx){
     if(isNum(remProfit)&&isNum(remRisk)&&remRisk>0&&remProfit/remRisk<0.15&&captured>0) flags.push({k:"warn", t:`Remaining reward $${remProfit.toFixed(0)} vs risk $${remRisk.toFixed(0)}`});
     if(isNum(dist)&&dist>0&&dist<1) flags.push({k:"warn", t:"Short strike within $1"});
     if(p.hoursLeft>0&&p.hoursLeft<=7) flags.push({k:"warn", t:"Expires today"});
-    const maxLoss = p.maxLoss; tml+=maxLoss; if(isNum(pl)) tpl+=pl; if(isCall) callML+=maxLoss; else putML+=maxLoss;
+    const maxLoss = p.maxLoss; if(isNum(pl)) tpl+=pl;
     ["delta","gamma","theta","vega"].forEach(k=>{ const a=p.legs.short[k], b=p.legs.long[k]; if(isNum(a)&&isNum(b)) g[k]+= (-a+b)*100*p.qty; else gk=false; });
     const be = isCall ? p.short + p.credit/100 : p.short - p.credit/100;
     out.push(Object.assign({}, p, {dist, em, d, captured, pl, remProfit, remRisk, status, why, flags, be, width, rr: p.credit>0 ? (width-p.credit)/p.credit : null, pctAcct: eq? maxLoss/eq*100 : null}));
   });
-  const util = eq ? tml/eq : null;
+  const BK = ctx && ctx.book && typeof ctx.book==="object" ? ctx.book : null, bookOk = !!BK && BK.status==="VALID";   // canonical book risk only
+  const util = bookOk ? BK.max_loss_cents/BK.equity_cents : null, bookML = bookOk ? BK.max_loss_cents/100 : null;
+  if(!bookOk) ev.push(E(`Book risk ${BK?BK.status:"UNKNOWN"}: could not be safely calculated${BK&&BK.reason?` (${BK.reason})`:""}`, -1, 2, {cat:"DATA"}));
   const acctLevel = !isNum(util) ? "UNKNOWN" : util>=1 ? "CRITICAL" : util>=0.5 ? "ELEVATED" : util>=0.25 ? "MODERATE" : "LOW";
   const order = {LOW:0, MODERATE:1, ELEVATED:2, CRITICAL:3, UNKNOWN:0};
   const worst = out.reduce((a,p)=>order[p.status]>order[a]?p.status:a, "LOW");
   const level = order[acctLevel]>=order[worst] ? acctLevel : worst;
-  if(isNum(util)) ev.push(E(`Max loss is ${Math.round(util*100)}% of equity ($${tml.toFixed(0)} vs $${eq.toFixed(0)})`, util>=1?-1:util>=0.5?-0.5:0, 2, {cat:"DATA"}));
-  const conc = tml>0 ? Math.max(callML,putML)/tml : null;
-  if(isNum(conc)&&conc>=0.9&&out.length>1) ev.push(E(`One-directional book: ${Math.round(conc*100)}% of max loss is in ${callML>=putML?"short calls":"short puts"}`, -1, 1, {cat:"ANALYSIS"}));
+  if(isNum(util)) ev.push(E(`Max loss is ${Math.round(util*100)}% of equity ($${bookML.toFixed(0)} vs $${(BK.equity_cents/100).toFixed(0)})`, util>=1?-1:util>=0.5?-0.5:0, 2, {cat:"DATA"}));
+  const sideC = bookOk ? BK.side_exposure_cents : null, conc = bookOk&&BK.max_loss_cents>0 ? Math.min(1,Math.max(sideC.call,sideC.put)/BK.max_loss_cents) : null;
+  if(isNum(conc)&&conc>=0.9&&out.length>1) ev.push(E(`One-directional book: ${Math.round(conc*100)}% of max loss is in ${sideC.call>=sideC.put?"short calls":"short puts"}`, -1, 1, {cat:"ANALYSIS"}));
   out.filter(p=>p.status==="CRITICAL"||p.status==="ELEVATED").forEach(p=>ev.push(E(`${p.exp.slice(5)} ${p.short}/${p.long} ${p.kind}: ${p.status.toLowerCase()} (${p.why[0].toLowerCase()})`, -1, 1, {cat:"ANALYSIS"})));
   out.filter(p=>p.flags.some(f=>f.t.startsWith("50%"))).forEach(p=>ev.push(E(`${p.exp.slice(5)} ${p.short}/${p.long}: 50% profit target reached`, 1, 0.5, {cat:"DATA"})));
   if(ctx && ctx.revenge) ev.push(E(ctx.revenge, -1, 1, {cat:"ANALYSIS"}));
   const thesis = !out.length ? "No open positions." : level==="CRITICAL" ? (util>=1 ? "Account risk breach: max loss exceeds equity." : "At least one position is in critical territory.") : level==="ELEVATED" ? "Position risk is elevated." : "Position risk is contained.";
-  return {id:"watcher", status: acct?"ACTIVE":"PARTIAL", stance: level, level, acctLevel, confidence: 80, evidence:ev, thesis, positions:out, util, totalMaxLoss:tml, totalPL:tpl, equity:eq, concentration:conc, callML, putML, greeks: gk?g:null};
+  return {id:"watcher", status: acct?"ACTIVE":"PARTIAL", stance: level, level, acctLevel, confidence: 80, evidence:ev, thesis, positions:out, util, totalMaxLoss:bookML, book:BK, riskStatus:BK?BK.status:"UNKNOWN", totalPL:tpl, equity:bookOk?BK.equity_cents/100:eq, concentration:conc, callML:bookOk?sideC.call/100:null, putML:bookOk?sideC.put/100:null, greeks: gk?g:null};
 }
 
 // ---------- council ----------
@@ -1150,12 +1152,38 @@ function bookRisk(spreads, loose){
   return {status:"OK", existing_max_loss_cents:total, reason:null, spreads_counted:vs.length, condors_recognized:condors.length, condors, loose_longs:looseLongs};
 }
 // Normalized, JSON-safe hard-rule input. Stored verbatim in v3 Decision Records so every result can be re-derived exactly.
+// ---- Trade Gate v3 (v30): the ONE canonical book-risk object. HR-BOOK-RISK, LUNA, the advisory Risk utilization check, the
+// Gate view and Decision Records all read this object; no other book-risk calculation exists. status: VALID | UNKNOWN | INVALID.
+function canonicalBookRisk({spreads, loose, equity, asOf, accountCycle, positionsCycle, context}={}){
+  const br=bookRisk(spreads, loose), eqC=toCents(equity), ctxName=context==="PAPER"?"PAPER":context==="LIVE"?"LIVE":null;
+  const shorts=Array.isArray(loose)?loose.filter(l=>!l||l.side!=="long").length:null, longs=Array.isArray(loose)?loose.filter(l=>l&&l.side==="long").length:null;
+  const cyc=typeof accountCycle==="string"&&accountCycle&&accountCycle===positionsCycle?accountCycle:null;
+  const side={call:0, put:0};
+  if(br.status==="OK"){ (br.condors||[]).forEach(c=>{ side.call+=c.max_loss_cents; side.put+=c.max_loss_cents; });
+    const inCondor=new Set(); (br.condors||[]).forEach(c=>{ inCondor.add(`${c.sym}|${c.exp}|${c.qty}|put|${c.put[0]}|${c.put[1]}`); inCondor.add(`${c.sym}|${c.exp}|${c.qty}|call|${c.call[0]}|${c.call[1]}`); });
+    const seen={}; (spreads||[]).forEach(s=>{ const k=`${s.sym}|${s.exp}|${s.qty}|${s.kind}|${s.short}|${s.long}`; seen[k]=(seen[k]||0)+1;
+      const condorUse=inCondor.has(k)&&seen[k]===1; if(condorUse) return; side[s.kind]+=(Math.round(Math.abs(s.long-s.short)*100)*100-Math.round(s.credit*100))*s.qty; }); }
+  let status, reason=null;
+  if(ctxName===null){ status="INVALID"; reason="account context missing"; }
+  else if(eqC===null){ status="INVALID"; reason="account equity missing or invalid"; }
+  else if(eqC<=0){ status="INVALID"; reason="account equity is zero or negative"; }
+  else if(typeof asOf!=="number"||!isFinite(asOf)){ status="INVALID"; reason="account state timestamp missing"; }
+  else if(cyc===null){ status="INVALID"; reason="account and positions are not from the same refresh cycle"; }
+  else if(br.status!=="OK"){ status="UNKNOWN"; reason=br.reason; }
+  else status="VALID";
+  const ml=br.status==="OK"?br.existing_max_loss_cents:null, ok=status==="VALID";
+  return hrFreeze({method_version:"canonical-book-risk-1", account_context:ctxName, status, reason,
+    max_loss_cents:ml, equity_cents:eqC, risk_basis_points:ok?Math.ceil(ml*10000/eqC):null, risk_pct:ok?Math.round(ml*10000/eqC)/100:null,
+    as_of:typeof asOf==="number"&&isFinite(asOf)?asOf:null, cycle_id:cyc,
+    structures_recognized:br.status==="OK"?br.condors_recognized+(br.spreads_counted-2*br.condors_recognized):null, spreads_counted:br.spreads_counted, condors_recognized:br.condors_recognized,
+    loose_long_count:longs, unpaired_short_count:shorts, side_exposure_cents:br.status==="OK"?side:null, condors:br.condors||[], loose_longs:br.loose_longs||[]});
+}
+// Normalized, JSON-safe hard-rule input. Stored verbatim in v3 Decision Records so every result can be re-derived exactly.
 function hardInputFrom(pr, ctx){
-  const now=ctx&&typeof ctx.now==="number"&&isFinite(ctx.now)?ctx.now:null, A=(ctx&&ctx.acctState)||{}, acct=A.account||{}, B=A.book;
+  const now=ctx&&typeof ctx.now==="number"&&isFinite(ctx.now)?ctx.now:null, A=(ctx&&ctx.acctState)||{}, B=A.book;
   const base={rules_id:HARD_RULES.id, rules_version:HARD_RULES.version, rules_hash:HARD_RULES_HASH, eval_time_ms:now, eval_date_et:etDateOf(now),
-    equity_cents:toCents(acct.value), account_fetched_at_ms:typeof acct.fetchedAt==="number"&&isFinite(acct.fetchedAt)?acct.fetchedAt:null,
-    account_cycle:typeof acct.cycle==="string"?acct.cycle:null, positions_cycle:typeof A.positionsCycle==="string"?A.positionsCycle:null,
-    book:B&&typeof B==="object"?JSON.parse(JSON.stringify(B)):{status:"UNKNOWN", existing_max_loss_cents:null, reason:"book risk not computed"}};
+    account_context:A.context==="PAPER"?"PAPER":A.context==="LIVE"?"LIVE":null,
+    book:B&&typeof B==="object"?JSON.parse(JSON.stringify(B)):{status:"UNKNOWN", reason:"book risk not computed", max_loss_cents:null, equity_cents:null}};
   if(!pr) return Object.assign(base,{kind:"ACCOUNT_ONLY", structure:null, expiration:null, qty_present:false, qty:null, sides:[], natural_credit_cents:null});
   const ic=pr.structure==="IRON_CONDOR", sides=ic?(Array.isArray(pr.sides)?pr.sides:[]):[{kind:pr.kind, short:pr.short, long:pr.long}];
   const q=pr.qty, qp=Object.prototype.hasOwnProperty.call(pr,"qty")&&q!==undefined&&q!==null;
@@ -1189,16 +1217,17 @@ function evaluateHardRules(inp){
     else if(!I(inp.natural_credit_cents)) put("HR-MIN-CREDIT","INVALID_INPUT",null,"natural credit unavailable (short bid - long ask required; midpoint is never used)");
     else { const c=inp.natural_credit_cents, lim=R("HR-MIN-CREDIT").limit_cents; put("HR-MIN-CREDIT", c>=lim?"PASS":"FAIL", c, `natural credit $${(c/100).toFixed(2)} ${c>=lim?">=":"<"} $${(lim/100).toFixed(2)}`); }
     // whole-book risk (integer cents; exact comparison; display rounding never decides)
-    const b=inp.book||{}, now=inp.eval_time_ms, f=inp.account_fetched_at_ms, eq=inp.equity_cents; let why=null, proposed=0;
+    const b=inp.book||{}, now=inp.eval_time_ms, f=b.as_of, eq=b.equity_cents; let why=null, proposed=0;
     if(!I(now)) why="evaluation time missing";
+    else if(inp.account_context!=="LIVE"&&inp.account_context!=="PAPER") why="account context missing";
+    else if(b.status!=="VALID") why=`book risk ${b.status||"UNKNOWN"}: ${b.reason||"not computed"}`;
+    else if(b.account_context!==inp.account_context) why="book risk belongs to a different account context";
     else if(!I(f)) why="account state timestamp missing";
     else if(now-f>H.accountMaxAgeMs) why=`account state is ${Math.round((now-f)/1000)} s old (limit ${H.accountMaxAgeMs/1000} s)`;
     else if(f-now>H.maxFutureSkewMs) why="account state timestamp is in the future";
-    else if(!inp.account_cycle||!inp.positions_cycle||inp.account_cycle!==inp.positions_cycle) why="account and positions are not from the same refresh cycle";
-    else if(!I(eq)) why="account equity missing or invalid";
-    else if(eq<=0) why="account equity is zero or negative";
-    else if(b.status!=="OK") why=`existing book risk unknown: ${b.reason||"not computed"}`;
-    else if(!I(b.existing_max_loss_cents)||b.existing_max_loss_cents<0) why="existing book max loss invalid";
+    else if(typeof b.cycle_id!=="string"||!b.cycle_id) why="account and positions are not from the same refresh cycle";
+    else if(!I(eq)||eq<=0) why="account equity missing or invalid";
+    else if(!I(b.max_loss_cents)||b.max_loss_cents<0) why="existing book max loss invalid";
     if(!why&&isNew){ const q=inp.qty, c=inp.natural_credit_cents, S=inp.sides||[];
       const w=s=>s&&isNum(s.short)&&isNum(s.long)&&s.short!==s.long?Math.round(Math.abs(s.long-s.short)*100):null;   // cents per share
       const credSide=s=>s.kind==="call"?s.long>s.short:s.kind==="put"?s.long<s.short:false;
@@ -1209,12 +1238,12 @@ function evaluateHardRules(inp){
         if(!(S.length===2&&P&&C&&credSide(P)&&credSide(C)&&w(P)!==null&&w(C)!==null&&P.short<=C.short)) why="proposal is not a valid risk-defined iron condor"; }
       else if(inp.structure!=="VERTICAL") why="unknown proposal structure";
       if(!why){ const wc=Math.max(...S.map(w)); if(c>=wc) why="natural credit at or above the spread width"; else proposed=(wc-c)*100*q; } }
-    if(why) put("HR-BOOK-RISK","INVALID_INPUT",{existing_max_loss_cents:I(b.existing_max_loss_cents)?b.existing_max_loss_cents:null, equity_cents:I(eq)?eq:null}, why);
-    else { const lim=R("HR-BOOK-RISK").limit_bp, tot=b.existing_max_loss_cents+proposed, L=tot*10000, Rr=lim*eq;
+    if(why) put("HR-BOOK-RISK","INVALID_INPUT",{book_status:b.status||null, existing_max_loss_cents:I(b.max_loss_cents)?b.max_loss_cents:null, equity_cents:I(eq)?eq:null}, why);
+    else { const lim=R("HR-BOOK-RISK").limit_bp, tot=b.max_loss_cents+proposed, L=tot*10000, Rr=lim*eq;
       if(!I(L)||!I(Rr)) put("HR-BOOK-RISK","INVALID_INPUT",null,"values too large for exact arithmetic");
       else { const pass=L<=Rr, pct=tot*100/eq;
-        put("HR-BOOK-RISK", pass?"PASS":"FAIL", {existing_max_loss_cents:b.existing_max_loss_cents, proposed_max_loss_cents:proposed, total_max_loss_cents:tot, equity_cents:eq, percent_of_equity:Math.round(pct*10000)/10000},
-          `${pct.toFixed(4)}% of equity ${pass?"<=":">"} ${(lim/100).toFixed(2)}%${!isNew?" (existing book; any new risk must keep it at or below the limit)":""}`); } }
+        put("HR-BOOK-RISK", pass?"PASS":"FAIL", {existing_max_loss_cents:b.max_loss_cents, proposed_max_loss_cents:proposed, total_max_loss_cents:tot, equity_cents:eq, percent_of_equity:Math.round(pct*10000)/10000},
+          `${inp.account_context} book: ${pct.toFixed(4)}% of equity ${pass?"<=":">"} ${(lim/100).toFixed(2)}%${!isNew?" (existing book; any new risk must keep it at or below the limit)":""}`); } }
   }
   const results=["HR-BOOK-RISK","HR-MIN-DTE","HR-MIN-CREDIT","HR-MAX-QTY"].map(id=>out[id]);
   const failed=results.filter(r=>r.result==="FAIL"||r.result==="INVALID_INPUT").map(r=>r.rule_id);
@@ -1227,7 +1256,8 @@ function finalizeGate(hard, checks){
   const [decision,status,level] = !hardOk ? ["REJECT","NO TRADE — HARD RULE FAILED","bad"]
     : all.some(c=>c.st==="bad") ? ["REJECT","NO TRADE — CONDITIONS CONFLICT","bad"]
     : all.some(c=>c.st==="warn") ? ["PASS","REVIEW REQUIRED","warn"] : ["PASS","CLEAR — ALL CHECKS PASS","ok"];
-  return hrFreeze({checks, hard:hard||null, decision, status, level, reviewRequired:decision==="PASS"&&level==="warn"});
+  const book=hard&&hard.inputs&&hard.inputs.book?hard.inputs.book:null;   // the canonical book object the hard rule evaluated
+  return hrFreeze({checks, hard:hard||null, book, accountContext:hard&&hard.inputs?hard.inputs.account_context:null, decision, status, level, reviewRequired:decision==="PASS"&&level==="warn"});
 }
 // Expected-move classification against the canonical expected move (same thresholds everywhere).
 function classifyEM(dist, em){ const v=em&&isNum(em.value)?em.value:null;
@@ -1257,9 +1287,11 @@ function advisoryChecks(pr, ctx){
   const checks = {MARKET:[], POSITION:[], ACCOUNT:[], CONSENSUS:[]};
   const add=(g,st,t,d)=>checks[g].push({st,t,d});
   const eq = acct&&isNum(acct.value)?acct.value:null;
+  const BKo = ctx.acctState&&ctx.acctState.book, BK = BKo&&BKo.status==="VALID" ? BKo : null;   // canonical book risk (same object as HR-BOOK-RISK)
+  const BKX = `${BKo&&BKo.status||"UNKNOWN"}: book risk could not be safely calculated${BKo&&BKo.reason?` (${BKo.reason})`:""}`;
   if(!pr){
     add("ACCOUNT", isNum(acct&&acct.bp)&&acct.bp>=100?"ok":"bad", "Buying power", isNum(acct&&acct.bp)?`$${acct.bp.toFixed(2)} available`:"DATA UNAVAILABLE");
-    add("ACCOUNT", isNum(W.util)?(W.util>=1?"bad":W.util>=0.5?"warn":"ok"):"warn", "Risk utilization", isNum(W.util)?`${Math.round(W.util*100)}% of equity already at risk`:"DATA UNAVAILABLE");
+    add("ACCOUNT", BK?(BK.risk_basis_points>=10000?"bad":BK.risk_basis_points>=5000?"warn":"ok"):"warn", "Risk utilization", BK?`${BK.risk_pct.toFixed(2)}% of equity already at risk (${BK.account_context} book)`:BKX);
     if(ctx.revenge) add("ACCOUNT","bad","Revenge-trading check", ctx.revenge);
   } else {
     const bearish = pr.kind==="call";
@@ -1285,11 +1317,11 @@ function advisoryChecks(pr, ctx){
     add("POSITION", rel==="outside"?"ok":rel==="near"?"warn":rel==="inside"?"warn":"warn", "Strike distance", rel?`$${f2(dist)} from SPY, ${rel} the expected move (±$${f2(em)} to ${emo.expiration}, ${emo.basis})${isNum(pr.shortDelta)?`, short Δ ${Math.abs(pr.shortDelta).toFixed(2)}`:""}`:"Expected move unavailable");
     const need = Math.abs(pr.long-pr.short)*100*pr.qty - pr.credit*pr.qty;
     add("ACCOUNT", isNum(acct&&acct.bp)?(acct.bp>=need?"ok":"bad"):"warn", "Buying power", isNum(acct&&acct.bp)?(acct.bp>=need?`$${acct.bp.toFixed(2)} covers ~$${need.toFixed(0)} collateral`:`Needs ~$${need.toFixed(0)}, have $${acct.bp.toFixed(2)}`):"DATA UNAVAILABLE");
-    const after = eq ? ((W.totalMaxLoss||0)+maxLoss)/eq : null;
-    add("ACCOUNT", !isNum(after)?"warn":after>=1?"bad":after>=0.5?"warn":"ok", "Risk utilization", isNum(after)?`${Math.round(after*100)}% of equity at risk after this trade`:"Equity unavailable");
-    const sameSide = bearish ? W.callML : W.putML;
-    const concAfter = (W.totalMaxLoss||0)+maxLoss>0 ? ((sameSide||0)+maxLoss)/((W.totalMaxLoss||0)+maxLoss) : 0;
-    add("ACCOUNT", concAfter>=0.8&&(W.totalMaxLoss||0)>0?"warn":"ok", "Concentration", `${Math.round(concAfter*100)}% of book risk would be short ${bearish?"calls":"puts"}`);
+    const after = BK ? (BK.max_loss_cents+Math.round(maxLoss*100))/BK.equity_cents : null;
+    add("ACCOUNT", !isNum(after)?"warn":after>=1?"bad":after>=0.5?"warn":"ok", "Risk utilization", isNum(after)?`${(after*100).toFixed(2)}% of equity at risk after this trade (${BK.account_context} book)`:BKX);
+    const bookC = BK ? BK.max_loss_cents : 0, sameSide = BK ? BK.side_exposure_cents[bearish?"call":"put"] : 0, mlC = Math.round(maxLoss*100);
+    const concAfter = bookC+mlC>0 ? Math.min(1,(sameSide+mlC)/(bookC+mlC)) : 0;
+    add("ACCOUNT", concAfter>=0.8&&bookC>0?"warn":"ok", "Concentration", `${Math.round(concAfter*100)}% of book risk would be short ${bearish?"calls":"puts"}`);
     if(ctx.revenge) add("ACCOUNT","bad","Revenge-trading check", ctx.revenge);
     const want = bearish ? "BEARISH" : "BULLISH";
     add("CONSENSUS", cn.thesis===want||cn.thesis==="NEUTRAL"?"ok":"bad", "Council thesis", `${cn.thesis} (strength ${cn.strength})`);
@@ -1340,7 +1372,7 @@ function chainSummary(rows, price, exp, hoursLeft, window){
   return {exp, em, atmK:atm.k, atmIV, pcVol: cv>0?pv/cv:null, pcOI: co>0?po/co:null, maxCallOI:mc, maxPutOI:mp, skew, unusual, rows, window, hoursLeft};
 }
 
-return {rsi, atr, vwap, effRatio, pivots, levels, bs, bsDelta, deriveMarket, regime, scout, optionsAgent, macroAgent, skeptic, watcher, prelim, council, simulate, gate, gateCondor, chainSummary, HARD_RULES, HARD_RULES_HASH, HARD_RULES_POLICY, evaluateHardRules, hardInputFrom, bookRisk, finalizeGate, canonicalEM, classifyEM, calendarDte, etDateOf, toCents, setWeights, getWeights, nextEvents, fmtEventTime, isNum};
+return {rsi, atr, vwap, effRatio, pivots, levels, bs, bsDelta, deriveMarket, regime, scout, optionsAgent, macroAgent, skeptic, watcher, prelim, council, simulate, gate, gateCondor, chainSummary, HARD_RULES, HARD_RULES_HASH, HARD_RULES_POLICY, evaluateHardRules, hardInputFrom, bookRisk, canonicalBookRisk, finalizeGate, canonicalEM, classifyEM, calendarDte, etDateOf, toCents, setWeights, getWeights, nextEvents, fmtEventTime, isNum};
 })();
 
 
@@ -2076,7 +2108,7 @@ function demoData(){
   S.acct={value:5000,cash:5200,bp:1800,fetchedAt:Date.now(),cycle:"DEMO"};
   const exp=nextFriday(), hl=hoursToExpiry(exp), T=Math.max(hl,1)/24/365, iv=0.12;
   const rows=[]; for(let k=Math.round(px)-12;k<=Math.round(px)+12;k++){ const c=En.bs("call",px,k,T,iv+(k<px?0.01:0)), pu=En.bs("put",px,k,T,iv+(px-k)*0.002);
-    rows.push({k,call:{mark:c,iv,delta:En.bsDelta("call",px,k,T,iv),oi:Math.round(2000+rnd()*9000),vol:Math.round(rnd()*6000)},put:{mark:pu,iv:iv+(px-k)*0.002,delta:En.bsDelta("put",px,k,T,iv),oi:Math.round(3000+rnd()*9000),vol:Math.round(rnd()*7000)}}); }
+    rows.push({k,call:{mark:c,bid:Math.max(0,+(c-0.02).toFixed(2)),ask:+(c+0.02).toFixed(2),iv,delta:En.bsDelta("call",px,k,T,iv),oi:Math.round(2000+rnd()*9000),vol:Math.round(rnd()*6000)},put:{mark:pu,bid:Math.max(0,+(pu-0.02).toFixed(2)),ask:+(pu+0.02).toFixed(2),iv:iv+(px-k)*0.002,delta:En.bsDelta("put",px,k,T,iv),oi:Math.round(3000+rnd()*9000),vol:Math.round(rnd()*7000)}}); }
   S.chain=En.chainSummary(rows,px,exp,hl,12);
   const sk=Math.round(px)+4, lk=sk+1, ms=En.bs("call",px,sk,T,iv), ml=En.bs("call",px,lk,T,iv);
   const leg=(k,m,side)=>({strike:k,kind:"call",side,qty:2,mark:m,iv,delta:En.bsDelta("call",px,k,T,iv),gamma:0.04,theta:-0.3,vega:0.2});
@@ -2120,14 +2152,14 @@ function analyze(){
   ag.scout=En.scout(m);
   ag.options=En.optionsAgent(S.chain,m);
   ag.macro=En.macroAgent(S.macro,EVS,m);
-  ag.watcher=En.watcher(S.spreads,S.acct,m,{revenge:S.revenge?S.revenge+": REVENGE-TRADING RISK":null});
+  S.liveAS=hardAcctState(); ag.watcher=En.watcher(S.spreads,S.acct,m,{revenge:S.revenge?S.revenge+": REVENGE-TRADING RISK":null, book:S.liveAS.book});
   const pre=En.prelim(ag);
   ag.skeptic=En.skeptic(m,pre,S.chain,EVS,ag.options);
   const top=(ag.scout.evidence||[]).filter(e=>Math.sign(e.s)===(pre==="BULLISH"?1:pre==="BEARISH"?-1:0)).sort((a,b)=>b.w-a.w)[0];
   ag.skeptic.counter = top ? top.t : (pre==="NEUTRAL" ? "Range edges are holding and no directional signal dominates." : ag.scout.thesis);
   S.ag=ag;
   S.cn=En.council(ag,m,EVS);
-  S.gate0=En.gate(null,{m,rg,ag,cn:S.cn,acct:S.acct,style:S.style,events:EVS,revenge:S.revenge,now:Date.now(),acctState:hardAcctState()});
+  S.gate0=En.gate(null,{m,rg,ag,cn:S.cn,acct:S.acct,style:S.style,events:EVS,revenge:S.revenge,now:Date.now(),acctState:S.liveAS});
   diffAndEmit();
   syncScene();
 }
@@ -2292,6 +2324,7 @@ function accountRiskBlock(compact){
     h("div",null,h("div",{class:"k"},"CAPITAL AT RISK"),h("div",{class:"v num"},F.usd(w.totalMaxLoss))),
     h("div",null,h("div",{class:"k"},"MAX LOSS / EQUITY"),h("div",{class:"v num "+(breach?"risk":"")},isNum(w.util)?Math.round(w.util*100)+"%":"—"))));
   box.append(h("div",{class:"k"},"RISK UTILIZATION"), utilBar(w.util, breach?"critical":w.acctLevel));
+  if(w.riskStatus&&w.riskStatus!=="VALID") box.append(h("div",{class:"acct-state risk"}, `BOOK RISK ${w.riskStatus}: could not be safely calculated${w.book&&w.book.reason?` (${w.book.reason})`:""}. New proposals hard-fail until it can.`));
   box.append(h("div",{class:"acct-state "+(breach?"risk":"")}, breach?"ABOVE EQUITY: a full loss on every open spread would exceed the account.":isNum(w.util)?`Within equity: ${Math.round((1-w.util)*100)}% headroom before max loss equals the account.`:"Account data unavailable."));
   if(!compact){
     const rt=realizedToday();
@@ -2962,7 +2995,26 @@ function pickVertical(rows,type,target,P,minCredit){
   }
   return null;
 }
-function hardAcctState(){ const a=S.acct||{}; return {account:{value:a.value, fetchedAt:a.fetchedAt, cycle:a.cycle}, positionsCycle:S.posCycle||null, book:En.bookRisk(S.spreads, S.loose)}; }
+const PAPER_START_EQUITY=10000;   // explicit simulated equity of the production-policy PAPER account (realized paper P/L is added)
+function demoStamp(){ const t=Date.now(), c=`DEMO-${t.toString(36)}`; S.acct=Object.assign({},S.acct,{fetchedAt:t,cycle:c}); S.posCycle=c; }
+function hardAcctState(){
+  // LIVE account context: canonical book risk from the account + positions of ONE refresh cycle. Synthetic demo data is
+  // regenerated on demand (fresh timestamp, one cycle); it still goes through exactly the same canonical risk engine and evaluator.
+  if(S.demo&&S.acct) demoStamp();
+  const a=S.acct||{}; return {context:"LIVE", book:En.canonicalBookRisk({spreads:S.spreads, loose:S.loose, equity:a.value, asOf:a.fetchedAt, accountCycle:a.cycle, positionsCycle:S.posCycle, context:"LIVE"})};
+}
+function paperAcctState(){
+  // PAPER account context: simulated equity + open production-policy paper trades only (never the live Robinhood book).
+  const tr=Object.values((S.paper&&S.paper.trades)||{}).filter(t=>t&&t.policy===En.HARD_RULES_POLICY);
+  const realized=tr.filter(t=>t.status!=="open"&&isNum(t.pl)).reduce((a,t)=>a+t.pl,0), spreads=[], loose=[];
+  tr.filter(t=>t.status==="open").forEach(t=>[...new Set((t.legs||[]).map(l=>l.type))].forEach(tp=>{
+    const s=t.legs.find(l=>l.type===tp&&l.side==="short"), l=t.legs.find(x=>x.type===tp&&x.side==="long");
+    if(s&&l) spreads.push({sym:"SPY", kind:tp, exp:t.exp, short:s.strike, long:l.strike, qty:t.qty, credit:isNum(s.fill)&&isNum(l.fill)?Math.round((s.fill-l.fill)*10000)/100:NaN});
+    else t.legs.filter(x=>x.type===tp).forEach(x=>loose.push({sym:"SPY", side:x.side, kind:tp, strike:x.strike, exp:t.exp, qty:t.qty})); }));
+  const now=Date.now(), cyc=`PAPER-${now.toString(36)}`;
+  return {context:"PAPER", startingEquity:PAPER_START_EQUITY, realizedPL:realized,
+    book:En.canonicalBookRisk({spreads, loose, equity:PAPER_START_EQUITY+realized, asOf:now, accountCycle:cyc, positionsCycle:cyc, context:"PAPER"})};
+}
 async function loadChainFor(exp){
   // Option chain for ONE expiration (bid/ask/mark/delta/iv), cached ~55 s. Used for candidates, paper trades and the canonical expected move.
   const P=S.m&&S.m.price; if(!isNum(P)||typeof exp!=="string") return null; S.cchain=S.cchain||{}; S.cinst=S.cinst||{};
@@ -3002,7 +3054,7 @@ async function openPaper(){
     else if(bias==="BEARISH"){ const v=pickVertical(ch.rows,"call",R.delta,P,minCr); if(!v) return; legs=v.legs; credit=v.credit; kind="call spread"; }
     else { const a=pickVertical(ch.rows,"put",Math.max(.1,R.delta-.06),P), b=pickVertical(ch.rows,"call",Math.max(.1,R.delta-.06),P); if(!a||!b) return; legs=a.legs.concat(b.legs); credit=+(a.credit+b.credit).toFixed(2); kind="iron condor"; }
     const qty=1;   // explicit; the gate enforces 1..3
-    const g=drGateTrade(legs, ch.exp, qty, em);
+    const g=drGateTrade(legs, ch.exp, qty, em, "PAPER");   // PAPER book, same evaluator
     if(!g||!g.hard||g.hard.passed!==true) return;   // hard-rule failure: no production-policy paper trade
     const nth=Object.values(S.paper.trades).filter(t=>t.agent===id&&t.date===d).length+1; const tid=`${d}_${id}_${nth}`; const sh=legs.filter(l=>l.side==="short").map(l=>l.strike+(l.type==="put"?"P":"C")).join("/");
     S.paper.trades[tid]={id:tid, n:nth, agent:id, date:d, opened:Date.now(), bias, kind, exp:ch.exp, legs, qty, credit, width:1, spyAtOpen:+P.toFixed(2), regime:S.rg&&S.rg.name, tp:R.tp, sl:R.sl, status:"open", lastDebit:credit, pl:0, maxLoss:Math.round(100-credit*100)*qty, policy:En.HARD_RULES_POLICY};
@@ -3353,6 +3405,8 @@ function gateView(res,pr,sq,lq){
   if(!res){ box.append(unavailable()); return box; }
   if(res.hard&&Array.isArray(res.hard.results)) box.append(h("div",{class:"gate-grp"}, h("div",{class:"k"},`HARD RULES · ${res.hard.passed?"ALL PASS":"FAILED (NO TRADE)"}`),
     h("ul",{class:"checks"}, res.hard.results.map(r=>{ const st=r.result==="PASS"||r.result==="NOT_APPLICABLE"?"ok":"bad"; return h("li",{class:"ck ck-"+st}, h("span",{class:"ck-m","aria-hidden":"true"},st==="ok"?"✓":"✕"), h("span",null,`${r.rule_id} · ${r.result.replace("_"," ")} — ${r.reason}`)); }))));
+  if(res.book) box.append(h("div",{class:"note"}, res.book.status==="VALID" ? `${res.book.account_context} BOOK RISK (canonical): ${res.book.risk_pct.toFixed(2)}% of equity · $${(res.book.max_loss_cents/100).toFixed(2)} max loss / $${(res.book.equity_cents/100).toFixed(2)} equity · ${res.book.condors_recognized} condor(s) recognized · cycle ${res.book.cycle_id}`
+    : `${res.book.account_context||""} BOOK RISK ${res.book.status}: could not be safely calculated (${res.book.reason||"no reason"}). Hard rule fails closed.`));
   if(pr){
     const w=Math.abs(pr.long-pr.short)*100, ml=(w-pr.credit)*pr.qty, eq=S.acct&&S.acct.value, be=pr.kind==="call"?pr.short+pr.credit/100:pr.short-pr.credit/100;
     const natural = isNum(sq&&sq.bid)&&isNum(lq&&lq.ask) ? (sq.bid-lq.ask) : null;
@@ -3550,13 +3604,16 @@ function drSol(){ const cn=S.cn||{}, a=S.ag||{}; const agree=[], disagree=[], no
   return {finalThesis:cn.thesis?`${cn.thesis} — ${cn.band} (strength ${cn.strength})`:null, direction:cn.thesis||null, confidence:isNum(cn.strength)?cn.strength:null, band:cn.band||null,
     agreement:{agree, disagree, noData, nyxAttack:a.skeptic&&isNum(a.skeptic.attack)?a.skeptic.attack:null}, tally:cn.tally||null,
     keyEvidenceFor:(cn.for||[]).slice(0,5).map(i=>({agent:i.agent, t:i.t, w:r2(i.w)})), keyEvidenceAgainst:(cn.against||[]).slice(0,5).map(i=>({agent:i.agent, t:i.t, w:r2(i.w)})), invalidation:cn.invalidation||null}; }
-function drLuna(trade, gateRes){ const W=S.ag.watcher||{}; const eq=isNum(W.equity)?W.equity:null;
+function drLuna(trade, gateRes){ const W=S.ag.watcher||{};
+  const BK=gateRes&&gateRes.book?gateRes.book:(W.book||null), ok=!!BK&&BK.status==="VALID", PAPER=!!BK&&BK.account_context==="PAPER";   // canonical book risk only
+  const eq=ok?BK.equity_cents/100:null;
   const bad=gateRes&&gateRes.checks ? [].concat((gateRes.checks.POSITION||[]).map(c=>["POSITION",c]),(gateRes.checks.ACCOUNT||[]).map(c=>["ACCOUNT",c])).filter(([g,c])=>c.st==="bad").map(([g,c])=>`${c.t}: ${c.d}`) : [];
   const hardBad=gateRes ? (gateRes.hard&&Array.isArray(gateRes.hard.results) ? gateRes.hard.results.filter(r=>r.result==="FAIL"||r.result==="INVALID_INPUT").map(r=>`${r.rule_id}: ${r.reason}`) : ["GATE: hard rules not evaluated"]) : [];
   const ml=trade&&isNum(trade.maxLoss)?trade.maxLoss:null;
-  return {riskLevel:W.level||"UNKNOWN", accountLevel:W.acctLevel||"UNKNOWN", thesis:W.thesis||null, equity:r2(eq), openPositions:(W.positions||[]).length, openMaxLoss:r2(W.totalMaxLoss), openPL:r2(W.totalPL),
-    accountRiskPct:isNum(W.util)?r2(W.util*100):null,
-    positionRisk: ml!=null ? {maxLoss:r2(ml), pctOfEquity:eq?r2(ml/eq*100):null, accountRiskAfterPct:eq?r2(((W.totalMaxLoss||0)+ml)/eq*100):null} : null,
+  return {accountContext:BK?BK.account_context:null, bookRiskStatus:BK?BK.status:"UNKNOWN", bookRiskReason:BK&&!ok?(BK.reason||null):null, bookRisk:BK?JSON.parse(JSON.stringify(BK)):null,
+    riskLevel:PAPER?null:(W.level||"UNKNOWN"), accountLevel:PAPER?null:(W.acctLevel||"UNKNOWN"), thesis:PAPER?null:(W.thesis||null), equity:r2(eq), openPositions:PAPER?(ok?BK.structures_recognized:null):(W.positions||[]).length, openMaxLoss:ok?r2(BK.max_loss_cents/100):null, openPL:PAPER?null:r2(W.totalPL),
+    accountRiskPct:ok?BK.risk_pct:null,
+    positionRisk: ml!=null ? {maxLoss:r2(ml), pctOfEquity:ok?r2(ml/eq*100):null, accountRiskAfterPct:ok?r2((BK.max_loss_cents+Math.round(ml*100))/BK.equity_cents*100):null} : null,
     proposedSize: trade?trade.qty:null,
     veto: gateRes ? ((hardBad.length||bad.length)?"YES":"NO") : null, vetoReasons:hardBad.concat(bad), vetoBasis:"Any failed Trade Gate hard rule, plus the POSITION and ACCOUNT checks that failed. LUNA can add restrictions but can never clear a hard-rule failure.",
     revenge:S.revenge||null}; }
@@ -3566,8 +3623,10 @@ function drGate(res, note){ if(!res) return {decision:null, status:null, reasons
   Object.entries(res.checks||{}).forEach(([g,items])=>items.forEach(c=>{ if(c.st!=="ok") reasons.push(`${c.st==="bad"?"FAIL":"WARN"} ${g} · ${c.t}: ${c.d}`); }));
   const pass = res.decision==="PASS" && !!H && H.passed===true && H.results.length===En.HARD_RULES.rules.length && H.results.every(r=>r.result==="PASS"||r.result==="NOT_APPLICABLE");   // PASS only when every hard rule passed
   return {decision:pass?"PASS":"REJECT", reviewRequired:pass&&!!res.reviewRequired, status:pass?res.status:(res.status&&res.status.startsWith("NO TRADE")?res.status:"NO TRADE — HARD RULE FAILED"), reasons,
-    checks:JSON.parse(JSON.stringify(res.checks||{})), hardRules:H?JSON.parse(JSON.stringify(H)):null, note:note||null}; }
-function drGateCtx(){ return {m:S.m, rg:S.rg, ag:S.ag, cn:S.cn, acct:S.acct, style:S.style, events:allEvents(), revenge:S.revenge, now:Date.now(), acctState:hardAcctState()}; }
+    checks:JSON.parse(JSON.stringify(res.checks||{})), hardRules:H?JSON.parse(JSON.stringify(H)):null, accountContext:res.accountContext||null, bookRisk:res.book?JSON.parse(JSON.stringify(res.book)):null, note:note||null}; }
+function drGateCtx(context){ const P=context==="PAPER", AS=P?paperAcctState():hardAcctState(), B=AS.book;
+  const acct=P?{value:isNum(B.equity_cents)?B.equity_cents/100:null, bp:isNum(B.equity_cents)&&isNum(B.max_loss_cents)?(B.equity_cents-B.max_loss_cents)/100:null}:S.acct;
+  return {m:S.m, rg:S.rg, ag:S.ag, cn:S.cn, acct, style:S.style, events:allEvents(), revenge:P?null:S.revenge, now:Date.now(), acctState:AS}; }
 // combine per-side gate results (iron condors are gated as two verticals)
 function drGateMerge(list){ const checks={MARKET:[],POSITION:[],ACCOUNT:[],CONSENSUS:[]}; let lvl="ok";
   list.forEach(({side,res})=>{ Object.entries(res.checks).forEach(([g,items])=>items.forEach(c=>checks[g].push(Object.assign({},c,{t:`${side} side · ${c.t}`})))); if(res.level==="bad") lvl="bad"; else if(res.level==="warn"&&lvl!=="bad") lvl="warn"; });
@@ -3615,7 +3674,7 @@ async function loadDecisions(){ const col=drCol(); if(!col) return;
 // ---- capture points ----
 async function drCaptureScheduled(){
   if(!S.m||!isNum(S.m.price)||!S.cn) return;
-  if(S.demo){ if(!Object.values(DR.items).some(r=>r.mode==="DEMO"&&r.source==="scheduled")) drCreate({mode:"DEMO", source:"scheduled", gateRes:S.gate0, gateNote:"Account-level gate only (demo data, no candidate).", meta:{note:"Demo data. Not saved."}}); return; }
+  if(S.demo){ if(!Object.values(DR.items).some(r=>r.mode==="DEMO"&&r.source==="scheduled")) drCreate({mode:"DEMO", source:"scheduled", gateRes:S.gate0, gateNote:"Account-level gate only (demo data, no candidate).", meta:{account_context:"LIVE", note:"Demo data. Not saved."}}); return; }
   if(!S.db||!DR.loaded) return; const si=sessionInfo(); if(!si.open||si.min<DR_SLOT_START||si.min>DR_SLOT_END) return;
   const slot=`${todayET()}#${Math.floor((si.min-DR_SLOT_START)/DR_SLOT_MIN)}`;
   if(Object.values(DR.items).some(r=>r.source==="scheduled"&&r.decision&&r.decision.meta&&r.decision.meta.slot===slot)) return;
@@ -3625,13 +3684,13 @@ async function drCaptureScheduled(){
     if(ch){ let legs=null, credit=0;
       if(bias==="BULLISH"||bias==="BEARISH"){ const v=pickVertical(ch.rows, bias==="BULLISH"?"put":"call", R.delta, P, minCr); if(v){ legs=v.legs; credit=v.credit; } }
       else { const a=pickVertical(ch.rows,"put",Math.max(.1,R.delta-.06),P), b=pickVertical(ch.rows,"call",Math.max(.1,R.delta-.06),P); if(a&&b){ legs=a.legs.concat(b.legs); credit=+(a.credit+b.credit).toFixed(2); } }
-      if(legs){ const qty=1, em=En.canonicalEM({exp:ch.exp, chain:ch, price:P, hoursLeft:hoursToExpiry(ch.exp)}); trade=drTrade({legs, exp:ch.exp, width:1, qty, credit, natural:credit, creditBasis:"bid/ask (sell at bid, buy at ask)", em}); gateRes=drGateTrade(legs, ch.exp, qty, em); }
+      if(legs){ const qty=1, em=En.canonicalEM({exp:ch.exp, chain:ch, price:P, hoursLeft:hoursToExpiry(ch.exp)}); trade=drTrade({legs, exp:ch.exp, width:1, qty, credit, natural:credit, creditBasis:"bid/ask (sell at bid, buy at ask)", em}); gateRes=drGateTrade(legs, ch.exp, qty, em, "LIVE"); }
       else note=`No candidate met the hard-rule minimum natural credit at ~${R.delta} delta for ${ch.exp}.`; }
     else note="No eligible expiration (>= minimum calendar DTE) could be loaded.";
   }catch(x){ note="Option quotes unavailable for a candidate: "+String(x&&x.message||x).slice(0,80); }
-  drCreate({mode:"LIVE", source:"scheduled", trade, gateRes: gateRes||S.gate0, gateNote: trade?"System candidate gated (never an order).":(note||"No candidate: account-level gate only."), meta:{slot, candidateRule:`SOL-direction ${bias==="NEUTRAL"?"iron condor":"vertical"}, short Δ≈${R.delta}, $1 wide, nearest expiration with calendar DTE >= ${En.HARD_RULES.rules.find(r=>r.id==="HR-MIN-DTE").limit}, natural credit >= $${(En.HARD_RULES.rules.find(r=>r.id==="HR-MIN-CREDIT").limit_cents/100).toFixed(2)}, qty 1 (${En.HARD_RULES_POLICY})`}});
+  drCreate({mode:"LIVE", source:"scheduled", trade, gateRes: gateRes||S.gate0, gateNote: trade?"System candidate gated (never an order).":(note||"No candidate: account-level gate only."), meta:{account_context:"LIVE", slot, candidateRule:`SOL-direction ${bias==="NEUTRAL"?"iron condor":"vertical"}, short Δ≈${R.delta}, $1 wide, nearest expiration with calendar DTE >= ${En.HARD_RULES.rules.find(r=>r.id==="HR-MIN-DTE").limit}, natural credit >= $${(En.HARD_RULES.rules.find(r=>r.id==="HR-MIN-CREDIT").limit_cents/100).toFixed(2)}, qty 1 (${En.HARD_RULES_POLICY})`}});
 }
-function drGateTrade(legs, exp, qty, em){ const types=[...new Set(legs.map(l=>l.type))]; const ctx=drGateCtx();
+function drGateTrade(legs, exp, qty, em, context){ const types=[...new Set(legs.map(l=>l.type))]; const ctx=drGateCtx(context==="PAPER"?"PAPER":"LIVE");
   // natural credit = short fill - long fill, where fills are short bid / long ask (never midpoint)
   const side=tp=>{ const s=legs.find(l=>l.type===tp&&l.side==="short"), l=legs.find(x=>x.type===tp&&x.side==="long"); const nat=(s&&l&&isNum(s.fill)&&isNum(l.fill))?s.fill-l.fill:null;
     return {structure:"VERTICAL", kind:tp, exp, short:s?s.strike:null, long:l?l.strike:null, qty, credit:isNum(nat)?nat*100:0, naturalCredit:nat, shortDelta:s?s.delta:null, shortIV:s&&isNum(s.iv)?s.iv:null, hoursLeft:hoursToExpiry(exp), em:em||null}; };
@@ -3641,14 +3700,14 @@ function drGateTrade(legs, exp, qty, em){ const types=[...new Set(legs.map(l=>l.
 function drRecordPaper(tr, em, g){ try{
   if(!tr||S.demo) return; const legs=tr.legs.map(l=>Object.assign({},l));
   const trade=drTrade({legs, exp:tr.exp, width:tr.width, qty:tr.qty, credit:tr.credit, natural:tr.credit, creditBasis:"paper fill (sell at bid, buy at ask)", entryT:tr.opened, paperTradeId:tr.id, em:em||null});
-  drCreate({mode:"PAPER", source:"paper:"+tr.agent, trade, gateRes:g||drGateTrade(legs, tr.exp, tr.qty, em||null), gateNote:"Production-policy paper trade: opened only because every hard rule passed. Advisory checks are recorded for measurement.", meta:{paperAgent:PNAME[tr.agent]||tr.agent, paperBias:tr.bias, rules:{takeProfit:tr.tp, stop:tr.sl}, policy:tr.policy||null}});
+  drCreate({mode:"PAPER", source:"paper:"+tr.agent, trade, gateRes:g||drGateTrade(legs, tr.exp, tr.qty, em||null, "PAPER"), gateNote:"Production-policy paper trade: opened only because every hard rule passed. Advisory checks are recorded for measurement.", meta:{account_context:"PAPER", paperAgent:PNAME[tr.agent]||tr.agent, paperBias:tr.bias, rules:{takeProfit:tr.tp, stop:tr.sl}, policy:tr.policy||null}});
 }catch(x){ diag("dr:paper",{msg:String(x&&x.message||x).slice(0,160)}); } }
 function drRecordGate(pr, res, sq, lq){ try{
   const key=[pr.kind,pr.exp,pr.short,pr.long,pr.qty].join("|"); if(DR.lastGateKey===key&&Date.now()-DR.lastGateT<120000) return; DR.lastGateKey=key; DR.lastGateT=Date.now();
   const leg=(side,k,q)=>({side, type:pr.kind, strike:k, delta:q.delta, iv:q.iv, gamma:q.gamma, theta:q.theta, vega:q.vega, fill:q.mark});
   const natural=isNum(sq.bid)&&isNum(lq.ask)?sq.bid-lq.ask:null;
   const trade=drTrade({legs:[leg("short",pr.short,sq),leg("long",pr.long,lq)], exp:pr.exp, width:Math.abs(pr.long-pr.short), qty:pr.qty, credit:pr.credit/100, natural, creditBasis:"mid", em:pr.em||null});
-  drCreate({mode:S.demo?"DEMO":"LIVE", source:"trade-gate", trade, gateRes:res, meta:{note:"Your proposed trade, checked in the Trade Gate. No order is placed by the OS."}});
+  drCreate({mode:S.demo?"DEMO":"LIVE", source:"trade-gate", trade, gateRes:res, meta:{account_context:"LIVE", note:"Your proposed trade, checked in the Trade Gate. No order is placed by the OS."}});
 }catch(x){ diag("dr:gate",{msg:String(x&&x.message||x).slice(0,160)}); } }
 
 // ---- section 10: outcomes (append-only, never touches `decision`) ----
@@ -3708,7 +3767,7 @@ function drResolve(rec){
     const failed = tr ? (isNum(pl)?pl<0:null) : (gr.sol===null?null:gr.sol===0);
     gr.nyx={attack:D.nyx.attack, warned:isNum(D.nyx.attack)?D.nyx.attack>=30:null, setupFailed:failed, correct:isNum(D.nyx.attack)&&failed!==null?((D.nyx.attack>=30)===failed?1:0):null};
     gr.luna={veto:D.luna.veto, vetoedSetupLost: D.luna.veto==="YES"&&isNum(pl)?(pl<0?1:0):null};
-    gr.gate=Object.assign({decision:D.tradeGate.decision, rejectedSetupLost: D.tradeGate.decision==="REJECT"&&isNum(pl)?(pl<0?1:0):null, passedSetupWon: D.tradeGate.decision==="PASS"&&isNum(pl)?(pl>0?1:0):null}, (rec.schema||0)>=3 ? {schema:rec.schema, rulesId:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_id:null, rulesVersion:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_version:null, rulesHash:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_hash:null, hardPassed:D.tradeGate.hardRules?D.tradeGate.hardRules.passed:null} : {});
+    gr.gate=Object.assign({decision:D.tradeGate.decision, rejectedSetupLost: D.tradeGate.decision==="REJECT"&&isNum(pl)?(pl<0?1:0):null, passedSetupWon: D.tradeGate.decision==="PASS"&&isNum(pl)?(pl>0?1:0):null}, (rec.schema||0)>=3 ? {schema:rec.schema, rulesId:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_id:null, rulesVersion:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_version:null, rulesHash:D.tradeGate.hardRules?D.tradeGate.hardRules.rules_hash:null, hardPassed:D.tradeGate.hardRules?D.tradeGate.hardRules.passed:null, accountContext:D.tradeGate.accountContext||null} : {});
     O.grades=gr;
     const trDone = !tr || (O.hypothetical.status==="FINAL" && O.traded.status==="FINAL");
     if(trDone) O.final = tr ? {status:"FINAL", basis, pl, result:!isNum(pl)?"UNKNOWN":pl>0.5?"WIN":pl<-0.5?"LOSS":"FLAT"} : {status:"FINAL", basis:"SOL direction vs close (±0.25 ATR = flat)", result:gr.sol===1?"SOL CORRECT":gr.sol===0?"SOL WRONG":"NO DIRECTIONAL RESULT"}; }
@@ -3721,7 +3780,7 @@ function resolveDecisions(){ let ch=0; Object.values(DR.items).filter(r=>r.statu
 
 // ---- UI: LEARNING DATA · DECISION RECORDS ----
 function drList(){ return Object.values(DR.items).filter(r=>(DR.status==="ALL"||r.status===DR.status)&&(DR.mode==="ALL"||r.mode===DR.mode)).sort((a,b)=>b.t-a.t); }
-function drExport(list){ const json=JSON.stringify({exportedAt:new Date().toISOString(), schema:DR_SCHEMA, count:list.length, records:list.map(r=>({id:r.id, schema:r.schema||1, mode:r.mode, source:r.source, status:r.status, hash:r.hash, hash_version:r.hash_version||null, integrity:drVerify(r)?"VERIFIED":"MISMATCH", decision:r.decision, outcome:r.outcome, corrections:r.corrections||[]}))}, null, 2);
+function drExport(list){ const json=JSON.stringify({export_schema:"TCC_DECISION_RECORD_EXPORT", export_version:1, exportedAt:new Date().toISOString(), record_schema_versions:[...new Set(list.map(r=>r.schema||1))].sort((a,b)=>a-b), count:list.length, records:list.map(r=>({id:r.id, schema:r.schema||1, mode:r.mode, source:r.source, status:r.status, hash:r.hash, hash_version:r.hash_version||null, integrity:drVerify(r)?"VERIFIED":"MISMATCH", decision:r.decision, outcome:r.outcome, corrections:r.corrections||[]}))}, null, 2);
   const ta=h("textarea",{class:"dr-json",readonly:"readonly",rows:"14","aria-label":"Decision records JSON"}); ta.value=json; ta.addEventListener("focus",()=>ta.select());
   const msg=h("div",{class:"small dim"},"");
   const copy=h("button",{class:"btn-line",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(json); msg.textContent="Copied to clipboard."; }catch(x){ ta.focus(); ta.select(); msg.textContent="Clipboard blocked here: the text is selected, copy it manually."; } }},"Copy JSON");
@@ -3817,7 +3876,7 @@ function openCouncil(tab){
   openSheet("SOL · THE COUNCIL", body, {key:"council:"+tab});
   if(tab==="ask"){ const th=$("councilThread"); if(th) th.scrollTop=th.scrollHeight; }
 }
-const BUILD="v29"; try{ if(window.__spyosTest) window.__os={get S(){return S;},En,ctxText:()=>ctxText()}; }catch(e){}
+const BUILD="v30"; try{ if(window.__spyosTest) window.__os={get S(){return S;},En,ctxText:()=>ctxText()}; }catch(e){}
 let diagBuf=[];
 function diag(where,info){ try{ diagBuf.unshift(Object.assign({t:new Date().toISOString(),build:BUILD,where},info)); diagBuf=diagBuf.slice(0,40); if(S.db&&S.uid) S.db.doc(`data/users/${S.uid}/diag`).set({entries:diagBuf}).catch(()=>{}); }catch(x){} }
 function sampleWithTimeout(prompt,opts,ms,onTick){

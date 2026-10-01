@@ -20,7 +20,7 @@ function app({ chainExp, rows = callRows(), spreads = [], loose = [], trades = {
     paperBias: () => 'BEARISH', effRules: () => ({ delta: 0.22, tp: 0.5, sl: 2 }), loadEligibleChain: async () => ({ exp: chainExp ?? addD(today(), 7), t: Date.now(), rows }),
     drRecordPaper: (tr, em, gr) => recorded.push({ tr: J(tr), em: J(em), gate: J(gr) }), savePaper: () => {}, Bus: { emit: () => {} }, F: { p: x => String(x) },
     shortDate: x => x, hoursToExpiry: () => 120, allEvents: () => [], diag: () => {} };
-  const { X } = loadApp(['pickVertical', 'addDays', 'dow', 'eligibleExps', 'hardAcctState', 'drGateCtx', 'drGateTrade', 'openPaper'], g);
+  const { X } = loadApp(['pickVertical', 'addDays', 'dow', 'eligibleExps', 'PAPER_START_EQUITY', 'demoStamp', 'hardAcctState', 'paperAcctState', 'drGateCtx', 'drGateTrade', 'openPaper'], g);
   return { X, S, recorded };
 }
 
@@ -60,12 +60,21 @@ test('PAPER: an eligible chain opens production-policy paper trades with explici
   assert.ok(recorded.every(r => r.gate.hard.passed === true && r.gate.hard.inputs.qty === 1));
 });
 
-test('PAPER: no production-policy paper trade opens when any hard rule fails', async () => {
-  for (const [why, o] of [['0DTE chain', { chainExp: today() }], ['book > 10%', { spreads: [{ sym: 'SPY', kind: 'put', exp: addD(today(), 9), short: 750, long: 740, qty: 2, credit: 0 }] }],
-    ['unpaired short in account', { loose: [{ sym: 'SPY', side: 'short', kind: 'call', strike: 790, exp: addD(today(), 9), qty: 1 }] }], ['credit below $0.25', { rows: callRows(0.36, 0.12) }]]) {
+test('PAPER: no production-policy paper trade opens when a proposal-level hard rule fails', async () => {
+  // (the LIVE account's book is irrelevant here: paper trades are evaluated against the PAPER book — see 09-correction-v30)
+  for (const [why, o] of [['0DTE chain', { chainExp: today() }], ['credit below $0.25', { rows: callRows(0.36, 0.12) }]]) {
     const { X, S, recorded } = app(o);
     await X.openPaper();
     assert.equal(Object.keys(S.paper.trades).length, 0, why); assert.equal(recorded.length, 0, why);
+  }
+});
+
+test('PAPER: a LIVE book above 10% or a LIVE unpaired short does NOT block policy-learning paper trades', async () => {
+  for (const o of [{ spreads: [{ sym: 'SPY', kind: 'put', exp: addD(today(), 9), short: 750, long: 740, qty: 2, credit: 0 }] }, { loose: [{ sym: 'SPY', side: 'short', kind: 'call', strike: 790, exp: addD(today(), 9), qty: 1 }] }]) {
+    const { X, S, recorded } = app(o);
+    assert.notEqual(J(X.hardAcctState().book).status === 'VALID' ? J(X.hardAcctState().book).risk_basis_points <= 1000 : false, true, 'the LIVE book itself would fail');
+    await X.openPaper();
+    assert.equal(Object.keys(S.paper.trades).length, 3); assert.ok(recorded.every(r => r.gate.hard.inputs.account_context === 'PAPER'));
   }
 });
 
