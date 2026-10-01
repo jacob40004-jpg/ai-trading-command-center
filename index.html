@@ -106,6 +106,10 @@ body[data-view="orbit"] .cmdbar{display:none}
 .spy-card{grid-area:hero;background:var(--hull);border:1px solid var(--rule);border-radius:14px;padding:14px;margin:0 10px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:start}
 .spy-card .hero-price{font-size:clamp(44px,13vw,72px);margin:2px 0}
 .spy-card .orbit-link{align-self:center}
+.land{margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--hull2)}
+.land-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.land-t{min-width:0}
+.land-v{font:800 18px var(--ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:1100px){ .spy-card{margin:0} }
 .a-hero{grid-area:hero} .a-tele{grid-area:tele} .a-regime{grid-area:regime} .a-risk{grid-area:risk} .a-agents{grid-area:agents} .a-council{grid-area:council} .a-pulse{grid-area:pulse}
 .panel,.a-regime,.a-risk,.a-agents,.a-council,.a-pulse,.a-tele{background:var(--hull);border:1px solid var(--rule);border-radius:14px;padding:14px;margin:0 10px}
@@ -1652,6 +1656,40 @@ async function loadCalendar(force){
   S.tvCal={at:Date.now(), items}; S.live.cal=Date.now();
   if(S.db&&S.uid) S.db.doc(`data/users/${S.uid}/tvcal`).set(S.tvCal).catch(()=>{});
 }
+// ---------- futures (TradingView, CME E-mini) ----------
+const FUT=[{sym:"CME_MINI:ES1!",key:"ES",name:"S&P 500 E-mini"},{sym:"CME_MINI:NQ1!",key:"NQ",name:"Nasdaq-100 E-mini"}];
+const FUT_COLS=["close","change","change_abs","open","high","low","update_mode"];
+function futRows(p){
+  let o=p; if(typeof o==="string"){ try{ o=JSON.parse(o); }catch(e){ return []; } }
+  if(o&&typeof o==="object"&&!Array.isArray(o)){ for(const k of ["data","results","rows","symbols","items","quotes"]){ if(o[k]&&typeof o[k]==="object"){ o=o[k]; break; } } }
+  if(o&&typeof o==="object"&&!Array.isArray(o)){ o=Object.keys(o).filter(k=>/:/.test(k)).map(k=>Object.assign({symbol:k},o[k])); }
+  if(!Array.isArray(o)) return [];
+  return o.map(r=>{ if(!r||typeof r!=="object") return null;
+    if(Array.isArray(r.d)){ const x={symbol:r.s}; FUT_COLS.forEach((c,i)=>x[c]=r.d[i]); return x; }
+    const v=r.values&&typeof r.values==="object"?Object.assign({},r,r.values):r;
+    return Object.assign({symbol:v.symbol||v.s||v.ticker||v.name},v); }).filter(Boolean);
+}
+async function loadFutures(force){
+  if(!S.mcp||S.demo) return; const now=Date.now(); const si=sessionInfo();
+  if(!force&&S.fut&&now-S.fut.at<(si.open?300000:900000)) return;
+  if(S.futBackoff&&now<S.futBackoff&&!force) return;
+  let p; try{ p=await call(TV,"mcp-tv-get-symbol-data-batch",{symbols:FUT.map(f=>f.sym),columns:FUT_COLS},true); }
+  catch(e){ S.err.fut=e; S.futBackoff=now+600000; return; }
+  if(p&&p.success===false){ S.err.fut={message:String(p.error||"TradingView refused the futures request")}; S.futBackoff=now+600000; return; }
+  const rows=futRows(p); const out={at:now, items:{}};
+  FUT.forEach(f=>{ const r=rows.find(x=>String(x.symbol||"").toUpperCase().replace(/^.*:/,"")===f.sym.replace(/^.*:/,""))||null; if(!r) return;
+    const last=+r.close; if(!isFinite(last)) return;
+    const mode=String(r.update_mode||""); const dm=mode.match(/delayed_streaming_(\d+)/);
+    out.items[f.key]={key:f.key, name:f.name, sym:f.sym, last, chgPct:isFinite(+r.change)?+r.change:null, chg:isFinite(+r.change_abs)?+r.change_abs:null, open:isFinite(+r.open)?+r.open:null, high:isFinite(+r.high)?+r.high:null, low:isFinite(+r.low)?+r.low:null, mode, delayMin:dm?Math.round(+dm[1]/60):null, live:/^streaming$/.test(mode)}; });
+  if(!Object.keys(out.items).length){ S.err.fut={message:"Futures data came back in a shape the page couldn't read."}; diag("fut:shape",{sample:JSON.stringify(p).slice(0,300)}); return; }
+  S.fut=out; S.live.fut=now; delete S.err.fut; delete S.futBackoff;
+  const es=out.items.ES; const day=todayET();
+  if(es&&isNum(es.chgPct)&&Math.abs(es.chgPct)>=1.5&&S.futAlertDay!==day){ S.futAlertDay=day;
+    Bus.emit("macro","council","RISK",`FUTURES GAP ALERT: ES ${F.p(es.last)} (${F.pct(es.chgPct)} vs prior settle${es.live?"":", delayed"}). Expect SPY to open near ${F.pct(es.chgPct)}; recheck short strikes before the open. Context only, not an entry signal.`); }
+}
+function futText(){ const f=S.fut; if(!f||!f.items) return ""; const parts=Object.values(f.items).map(x=>`${x.key} ${F.p(x.last)} (${isNum(x.chgPct)?F.pct(x.chgPct):"n/a"} vs prior settle; session ${isNum(x.low)?F.p(x.low):"?"}-${isNum(x.high)?F.p(x.high):"?"})`);
+  const dl=Object.values(f.items).some(x=>!x.live); const age=Math.round((Date.now()-f.at)/60000);
+  return `FUTURES (TradingView CME E-mini${dl?", DELAYED ~10 min, context only, never an entry price":""}; fetched ${age} min ago): ${parts.join("; ")}. Use the ES % change to estimate SPY's open gap versus his short strikes.`; }
 async function loadTvNews(force){
   if(!S.mcp||S.demo) return; if(!force&&S.tvNews&&Date.now()-S.tvNews.at<1800000) return;
   const p=await call(TV,"mcp-tv-get-news",{symbol:"AMEX:SPY",limit:12});
@@ -2039,7 +2077,8 @@ function renderTelemetry(){
     tile("ATM IV", isNum(m.atmIV)?(m.atmIV*100).toFixed(1)+"%":null, m.emExp?shortDate(m.emExp)+" weekly":""),
     tile("VIX", isNum(m.vix)?F.p(m.vix):null, isNum(m.vixChgPct)?F.pct(m.vixChgPct,1)+" today":"", isNum(m.vixChgPct)&&m.vixChgPct>=5?"warn":""),
     tile("52W HIGH", isNum(m.high52)?F.p(m.high52):null, isNum(m.highDist)?F.pct(m.highDist)+" away":""),
-    tile("EXP MOVE", isNum(m.em)?"±"+F.p(m.em):null, isNum(m.em)&&isNum(m.price)?`${F.p(m.price-m.em)}–${F.p(m.price+m.em)}`:"")
+    tile("EXP MOVE", isNum(m.em)?"±"+F.p(m.em):null, isNum(m.em)&&isNum(m.price)?`${F.p(m.price-m.em)}–${F.p(m.price+m.em)}`:""),
+    ...["ES","NQ"].map(k=>{ const x=S.fut&&S.fut.items&&S.fut.items[k]; return tile(k+" FUTURES", x?F.p(x.last):null, x?`${isNum(x.chgPct)?F.pct(x.chgPct):""}${x.live?" · live":" · delayed ~"+(x.delayMin||10)+"m"}`:(S.err.fut?"unavailable":""), x&&isNum(x.chgPct)&&Math.abs(x.chgPct)>=1.5?"warn":""); })
   );
   box.append(g);
 }
@@ -2238,7 +2277,47 @@ function renderSpyCard(){
     sparkSvg(intr, q&&q.refClose, cls, true),
     h("div",{style:"display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap"},
       isNum(w.totalPL)&&(w.positions||[]).length?h("div",null, h("div",{class:"k"},"OPEN P/L"), h("span",{class:"pill "+(w.totalPL>0?"up":w.totalPL<0?"dn":"")},F.susd(w.totalPL))):h("span",{class:"dim small"},"No open positions"),
-      h("button",{class:"btn-pri orbit-link",type:"button",onclick:()=>switchView("orbit")},"Open orbit"))));
+      h("button",{class:"btn-pri orbit-link",type:"button",onclick:()=>switchView("orbit")},"Open orbit")),
+    (()=>{ try{ return landingBlock(); }catch(x){ diag("land:render",{msg:String(x&&x.message||x).slice(0,160)}); return null; } })()));
+}
+// ---------- where it lands: projected P/L if SPY stays put (model estimate) ----------
+function landingBlock(){
+  const m=S.m||{}, w=S.ag.watcher||{}, ps=w.positions||[]; const P=m.price; if(!isNum(P)) return null;
+  const tile=(k,v,sub,val)=>h("div",{class:"land-t"}, h("div",{class:"k"},k), h("div",{class:"land-v num "+(isNum(val)?(val>0?"bright-up":val<0?"bright-dn":""):"")},v), sub?h("div",{class:"tiny"},sub):null);
+  const box=h("div",{class:"land"});
+  if(ps.length&&S.spreads.length){
+    const si=sessionInfo(), now=Date.now(); const tot=(px,ms)=>simPositions(px,ms,1).reduce((a,r)=>a+(r.na?0:r.pl),0);
+    const closeMs=Date.parse(etToISO(todayET(),"16:00")); const hasClose=si.wk&&!si.post&&closeMs>now;
+    const lastExp=S.spreads.reduce((a,p)=>p.exp>a?p.exp:a,""); const expMs=expCloseMs(lastExp)+60000;
+    const atClose=hasClose?tot(P,closeMs):null, atExp=tot(P,expMs);
+    box.append(h("div",{class:"k"},"WHERE YOUR P/L LANDS IF SPY STAYS AT "+F.p(P)));
+    box.append(h("div",{class:"land-g"},
+      tile("NOW",F.susd(w.totalPL),"live marks",w.totalPL),
+      tile("TODAY'S CLOSE",hasClose?F.susd(atClose):"—",hasClose?"4:00 PM ET":"market closed",atClose),
+      tile("EXPIRATION",F.susd(atExp),shortDate(lastExp)+(S.spreads.some(p=>p.exp!==lastExp)?" (last)":""),atExp)));
+    // profitable range at expiration
+    const lo=P*0.97, hi=P*1.03, xs=[]; for(let x=Math.floor(lo*4)/4;x<=hi;x+=0.25) xs.push(+x.toFixed(2));
+    const ok=xs.filter(x=>tot(x,expMs)>=0);
+    let msg;
+    if(!ok.length) msg=`At expiration it's a loss at every SPY price within ±3% (${F.p(lo)}–${F.p(hi)}).`;
+    else { const a=ok[0], b=ok[ok.length-1]; const aTxt=a<=xs[0]?"below "+F.p(xs[0]):F.p(a), bTxt=b>=xs[xs.length-1]?"above "+F.p(xs[xs.length-1]):F.p(b);
+      msg = a<=xs[0]&&b>=xs[xs.length-1] ? "Profitable at expiration anywhere within ±3% of SPY." : a<=xs[0] ? `Profitable at expiration while SPY stays at or below ${bTxt} ($${Math.abs(b-P).toFixed(2)} ${b>=P?"above":"below"} now).` : b>=xs[xs.length-1] ? `Profitable at expiration while SPY stays at or above ${aTxt} ($${Math.abs(P-a).toFixed(2)} ${a<=P?"below":"above"} now).` : `Profitable at expiration while SPY stays between ${aTxt} and ${bTxt}.`; }
+    { const th=thetaNow(); if(isNum(th)) box.append(h("div",{class:"small",style:"margin-top:6px"},"Theta now ", h("strong",{class:th>0?"good":"risk"},F.susd(th,Math.abs(th)<10?2:0)+"/day"), ". See the Theta Clock on the Scenarios tab for how it speeds up into expiration.")); }
+    box.append(h("div",{class:"small",style:"margin-top:6px"},msg), h("div",{class:"tiny",style:"margin-top:2px"},"Model estimate: Black-Scholes on each leg's current IV, no management. Tap to play with prices and times."));
+    box.style.cursor="pointer"; box.addEventListener("click",()=>switchView("scenarios"));
+  } else {
+    const pt=id=>paperToday(id); const sol=pt("council"); const {st}=paperStats(20);
+    const best=PAPER_AG.map(id=>({id,t:pt(id)})).filter(x=>x.t).sort((a,b)=>b.t.pl-a.t.pl)[0];
+    const cn=S.cn||{};
+    box.append(h("div",{class:"k"},"NO OPEN POSITIONS · HERE'S WHERE THE COUNCIL STANDS"));
+    box.append(h("div",{class:"land-g"},
+      tile("COUNCIL READ",cn.thesis||"—",isNum(cn.strength)?`strength ${cn.strength}`:"",null),
+      tile("SOL PAPER TODAY",sol?F.susd(sol.pl):"—",sol?`${sol.n} trade${sol.n>1?"s":""}${sol.open?" · 1 open":""}`:"no trade yet",sol?sol.pl:null),
+      tile("BEST AGENT TODAY",best?PNAME[best.id]:"—",best?F.susd(best.t.pl):"",best?best.t.pl:null)));
+    box.append(h("div",{class:"tiny",style:"margin-top:4px"},"Paper trades only. Full list on the Positions tab."));
+    box.style.cursor="pointer"; box.addEventListener("click",()=>switchView("positions"));
+  }
+  return box;
 }
 function renderWatch(){
   const box=$("watchCard"); if(!box) return; box.textContent="";
@@ -2430,6 +2509,40 @@ function renderPositions(){
   if(S.loose.length) wrap.append(h("div",{class:"note"},"Unpaired legs: "+S.loose.map(l=>`${l.side} ${l.qty} ${F.strike(l.strike)}${l.kind==="call"?"C":"P"} ${l.exp}`).join("; ")));
   wrap.append(h("p",{class:"dim small"},"Risk status rules: CRITICAL if the short strike is breached, short delta ≥ 0.50, or it expires within 6 hours inside half the expected move. ELEVATED if delta ≥ 0.35 or inside half the expected move. MODERATE if delta ≥ 0.20 or inside the expected move. Account: max loss ÷ equity ≥ 100% is a breach."));
   v.append(wrap);
+  try{ v.append(agentPosPanel()); }catch(x){ diag("agpos:render",{msg:String(x&&x.message||x).slice(0,160)}); }
+}
+function agoTxt(ts){ if(!isFinite(ts)||!ts) return "—"; const s=Math.max(0,Math.round((Date.now()-ts)/1000)); if(s<60) return s+"s ago"; const mn=Math.round(s/60); if(mn<60) return mn+" min ago"; const hr=Math.floor(mn/60); if(hr<24) return hr+"h "+(mn%60)+"m ago"; const d=Math.round(hr/24); return d+" day"+(d>1?"s":"")+" ago"; }
+function whenET(ts){ if(!isFinite(ts)||!ts) return "—"; const same=etDate(new Date(ts))===todayET(); return new Date(ts).toLocaleString("en-US",same?{hour:"numeric",minute:"2-digit",timeZone:"America/New_York"}:{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"})+" ET"; }
+function freshTag(ts, openT){ if(!isFinite(ts)||!ts) return h("span",{class:"flag flag-warn"},"NO TIMESTAMP"); const age=(Date.now()-ts)/60000; const today=etDate(new Date(ts))===todayET();
+  if(!today) return h("span",{class:"flag flag-risk"},"OLD · "+shortDate(etDate(new Date(ts))));
+  return age<=openT ? h("span",{class:"flag flag-safe"},"FRESH") : h("span",{class:"flag flag-warn"},"AGING"); }
+function agentPosPanel(){
+  const sec=h("section",{class:"panel",id:"agentPos"}, h("div",{class:"card-head"}, h("span",{class:"lbl"},"AGENTS & COUNCIL · LATEST POSITIONS"), cat("DATA"), h("span",{class:"plate",style:"margin-left:auto"},"PAPER")));
+  const cn=S.cn||{}, call=S.score&&S.score[todayET()];
+  sec.append(h("div",{class:"note",style:"margin-top:0"},
+    h("div",{class:"k"},"COUNCIL (SOL) CURRENT READ"),
+    h("div",null, h("b",{class:cn.thesis==="BULLISH"?"good":cn.thesis==="BEARISH"?"risk":""}, cn.thesis||"—"), isNum(cn.strength)?` · strength ${cn.strength}`:"", cn.band?` · ${cn.band}`:""),
+    h("div",{class:"small dim"}, `Updated ${whenET(S.analyzedAt)} (${agoTxt(S.analyzedAt)}). Refreshes every minute while this page is open.`),
+    call?h("div",{class:"small dim"}, `Today's recorded call: ${call.thesis} ${call.strength} at SPY ${F.p(call.price)}, recorded ${whenET(call.t)} (${agoTxt(call.t)}).`):null));
+  const all=Object.values((S.paper&&S.paper.trades)||{});
+  if(!all.length){ sec.append(h("div",{class:"empty"},"No agent paper trades yet. Agents open trades from 9:45 AM to 3:00 PM ET while the page is open.")); return sec; }
+  PAPER_AG.forEach(id=>{ const tr=all.filter(t=>t.agent===id).sort((a,b)=>(b.opened||0)-(a.opened||0));
+    const row=h("div",{class:"theater",style:"margin-top:8px"});
+    if(!tr.length){ row.append(h("div",{class:"th-title"},PNAME[id]), h("div",{class:"small dim"},"No paper trades yet.")); sec.append(row); return; }
+    const t=tr.find(x=>x.status==="open")||tr[0]; const open=t.status==="open"; const pl=isNum(t.pl)?t.pl:null;
+    const lastT=open?(t.lastMarkT||t.opened):(t.closedAt||t.opened);
+    row.style.borderLeftColor=pl>0?"var(--up)":pl<0?"var(--down)":"var(--rule2)";
+    const nToday=tr.filter(x=>x.date===todayET()).length;
+    row.append(h("div",{class:"th-head"},
+      h("div",null, h("div",{class:"th-title"}, `${PNAME[id]}${id==="council"?" · COUNCIL":""} · ${open?"OPEN":String(t.reason||t.status).toUpperCase()}`), h("div",{class:"small"}, paperTradeLine(t))),
+      h("div",{class:"th-right"}, h("span",{class:"num pv "+(pl>0?"bright-up":pl<0?"bright-dn":"")}, isNum(pl)?F.susd(pl):"—"), freshTag(lastT, open?5:120))));
+    row.append(h("dl",{class:"th-grid"},
+      h("div",null,h("dt",null,"OPENED"),h("dd",{class:"num"},whenET(t.opened)),h("dd",{class:"small dim"},agoTxt(t.opened))),
+      h("div",null,h("dt",null,open?"P/L MARKED":"CLOSED"),h("dd",{class:"num"},whenET(lastT)),h("dd",{class:"small dim"},agoTxt(lastT))),
+      h("div",null,h("dt",null,"SPY"),h("dd",{class:"num"},`${F.p(t.spyAtOpen)}${isNum(t.spyAtClose)?" → "+F.p(t.spyAtClose):""}`),h("dd",{class:"small dim"},`${nToday} trade${nToday===1?"":"s"} today`))));
+    sec.append(row); });
+  sec.append(h("p",{class:"dim small"},"Paper only: 1-lot, $1-wide spreads priced from live Robinhood quotes. Nothing here is sent to Robinhood. Each card shows the agent's open trade, or its most recent closed one. FRESH means the P/L was marked in the last 5 minutes (open) or the trade closed in the last 2 hours; OLD means it's from an earlier day."));
+  return sec;
 }
 function renderAgentsView(){
   const v=$("v-agents"); v.textContent="";
@@ -2703,7 +2816,7 @@ async function managePaper(){
     if(debit<=t.credit*(1-t.tp)) closePaper(t,debit,"take profit");
     else if(debit>=t.credit*(1+t.sl)) closePaper(t,debit,"stop loss");
     else if(t.exp===today&&si.min>=940) closePaper(t,debit,"time exit"); });
-  if(changed){ savePaper(); if(S.view==="agents") renderAgentsView(); }
+  if(changed){ savePaper(); if(S.view==="agents") renderAgentsView(); if(S.view==="positions") renderPositions(); }
 }
 function paperStats(days){
   const ds=[...new Set(Object.values(S.paper.trades).map(t=>t.date))].sort().slice(-(days||20)); const st={};
@@ -2754,7 +2867,7 @@ function agentPaperBlock(id){ const {st}=paperStats(20); const x=st[id]; if(!x) 
 // ================= AUTO JOURNAL from Robinhood fills =================
 async function loadFills(){
   if(S.demo||!S.mcp||!S.acctNo) return; if(S.live.fills&&Date.now()-S.live.fills<600000) return;
-  const since=new Date(Date.now()-7*86400000).toISOString().slice(0,10);
+  const since=new Date(Date.now()-14*86400000).toISOString().slice(0,10);
   const d=await rh("get_option_orders",{account_number:S.acctNo, state:"filled", created_at_gte:since}).catch(()=>null); S.live.fills=Date.now();
   const orders=(d&&d.orders)||[]; S.fillOrders=orders.filter(o=>o.chain_symbol==="SPY"||!o.chain_symbol); if(!orders.length) return;
   const have=new Set(S.journal.map(j=>j.id)); let added=0;
@@ -2872,10 +2985,82 @@ function renderSimPanel(){
   iv.addEventListener("input",()=>{ sim.iv=+iv.value; update(); });
   update();
 }
+// ================= THETA CLOCK: time decay on open spreads if SPY stays put =================
+function thetaNow(){ let t=0, ok=false; S.spreads.forEach(p=>{ const a=p.legs.short.theta, b=p.legs.long.theta; if(isNum(a)&&isNum(b)){ t+=(-a+b)*100*p.qty; ok=true; } }); return ok?t:null; }
+function thetaCurve(px){
+  if(!S.spreads.length||!isNum(px)) return null;
+  const now=Date.now(), lastExp=S.spreads.reduce((a,p)=>p.exp>a?p.exp:a,""), lastMs=expCloseMs(lastExp);
+  if(lastMs<=now) return null;
+  const raw=ms=>simPositions(px,ms,1).reduce((a,r)=>a+(r.na?0:r.pl),0);
+  // anchor the model to the live marks: the gap between model and real marks fades to zero by expiration
+  const tot=raw;
+  const pts=[{ms:now,pl:tot(now),now:true}], days=[];
+  let prevClosePl=pts[0].pl, d=todayET();
+  for(let i=0;i<40&&d<=lastExp;i++,d=addDays(d,1)){ if(dow(d)===0||dow(d)===6) continue;
+    const open=Date.parse(etToISO(d,"09:30")), close=Date.parse(etToISO(d,"16:00")); if(close<=now) continue;
+    for(let mn=570;mn<=960;mn+=30){ const ms=Date.parse(etToISO(d,`${String(Math.floor(mn/60)).padStart(2,"0")}:${String(mn%60).padStart(2,"0")}`)); if(ms<=now) continue; pts.push({ms,pl:tot(ms),d,open:mn===570}); }
+    const openMs=Math.max(open,now), plOpen=tot(openMs), plClose=tot(close);
+    days.push({d, overnight:open>now?plOpen-prevClosePl:0, session:plClose-plOpen, total:plClose-prevClosePl, plClose, hrs:(close-openMs)/3600000, exps:S.spreads.filter(p=>p.exp===d).length});
+    prevClosePl=plClose; }
+  const maxP=S.spreads.reduce((a,p)=>a+p.credit*p.qty,0);
+  return {pts, days, maxP, lastExp, px};
+}
+function thetaChart(c){
+  const W=360,H=180,padL=34,padR=8,top=10,bot=24; const N=c.pts.length; if(N<2) return null;
+  const X=i=>padL+i/(N-1)*(W-padL-padR);
+  const vals=c.pts.map(p=>p.pl).concat([0,c.maxP]); const lo=Math.min(...vals), hi=Math.max(...vals);
+  const Y=v=>top+(hi-v)/((hi-lo)||1)*(H-top-bot);
+  const svg=s("svg",{viewBox:`0 0 ${W} ${H}`,class:"payoff",role:"img","aria-label":"Projected P/L over time if SPY stays at the current price"});
+  svg.append(s("line",{x1:padL,x2:W-padR,y1:Y(0),y2:Y(0),class:"po-zero"}));
+  svg.append(s("line",{x1:padL,x2:W-padR,y1:Y(c.maxP),y2:Y(c.maxP),style:"stroke:var(--up);stroke-dasharray:3 3;opacity:.6"}));
+  const t=(x,y,txt,anchor,style)=>{ const e=s("text",{x,y,class:"po-t","text-anchor":anchor||"middle",style:style||null}); e.textContent=txt; svg.append(e); };
+  t(padL-3,Y(c.maxP)+3,F.susd(c.maxP),"end","fill:var(--up)"); t(padL-3,Y(0)+3,"$0","end");
+  c.pts.forEach((p,i)=>{ if(p.open&&i>0){ svg.append(s("line",{x1:X(i),x2:X(i),y1:top,y2:H-bot,style:"stroke:var(--rule2);stroke-dasharray:2 3"})); const dt=shortDate(p.d); t(X(i)+2,H-8,dt.replace(/^[A-Z]{3} /,m=>m),"start"); } });
+  for(let i=0;i<N-1;i++){ const a=c.pts[i], b=c.pts[i+1]; svg.append(s("line",{x1:X(i),y1:Y(a.pl),x2:X(i+1),y2:Y(b.pl),class:"po-now",style:`stroke:${(a.pl+b.pl)/2>=0?"var(--up)":"var(--down)"}`})); }
+  svg.append(s("circle",{cx:X(0),cy:Y(c.pts[0].pl),r:4,class:"po-dot"})); t(X(0)+4,Y(c.pts[0].pl)-7,"NOW","start");
+  return svg;
+}
+function renderThetaPanel(){
+  const box=$("thetaPanel"); if(!box) return; box.textContent="";
+  box.append(h("div",{class:"card-head"}, h("span",{class:"lbl lbl-hi"},"THETA CLOCK"), h("span",{class:"tag-model"},"MODEL ESTIMATE")));
+  const m=S.m||{}; const w=S.ag.watcher||{};
+  if(!S.spreads.length){ box.append(h("div",{class:"empty"},"No open spreads. Once you have a position, this shows how time decay builds toward expiration.")); return; }
+  const c=thetaCurve(m.price); if(!c){ box.append(unavailable("Needs a live SPY price and an unexpired position")); return; }
+  const th=thetaNow();
+  const lastDay=c.days[c.days.length-1], firstDay=c.days[0];
+  box.append(h("p",{class:"small dim",style:"margin-top:0"},`If SPY stays at ${F.p(c.px)}, this is what time alone does to your spreads: how much P/L you collect each day and how it speeds up near expiration.`));
+  box.append(h("div",{class:"land-g",style:"margin-bottom:8px"},
+    h("div",{class:"land-t"}, h("div",{class:"k"},"THETA RIGHT NOW"), h("div",{class:"land-v num "+(th>0?"bright-up":th<0?"bright-dn":"")}, isNum(th)?F.susd(th,Math.abs(th)<10?2:0)+"/day":"—"), h("div",{class:"tiny"},"Robinhood greeks")),
+    h("div",{class:"land-t"}, h("div",{class:"k"},"OPEN P/L NOW"), h("div",{class:"land-v num "+(w.totalPL>0?"bright-up":w.totalPL<0?"bright-dn":"")}, F.susd(w.totalPL)), h("div",{class:"tiny"},"live marks")),
+    h("div",{class:"land-t"}, h("div",{class:"k"},"AT EXPIRATION"), h("div",{class:"land-v num "+(lastDay.plClose>0?"bright-up":lastDay.plClose<0?"bright-dn":"")}, F.susd(lastDay.plClose)), h("div",{class:"tiny"},`${shortDate(c.lastExp)} · max ${F.susd(c.maxP)}`))));
+  if(isNum(w.totalPL)&&Math.abs(c.pts[0].pl-w.totalPL)>=5) box.append(h("div",{class:"note"},`The model prices your spreads at ${F.susd(c.pts[0].pl)} right now versus ${F.susd(w.totalPL)} on live marks. The gap is bid/ask width and IV rounding, so read the curve for its shape and the daily amounts more than the exact dollar level.`));
+  const ch=thetaChart(c); if(ch) box.append(ch, h("div",{class:"dim small"},"Projected P/L hour by hour if SPY doesn't move. Dashed green line = max profit (all credit kept). Dotted lines mark each market open; the jump there is overnight decay."));
+  // per-day decay table with acceleration bars
+  const maxAbs=Math.max(1,...c.days.map(x=>Math.abs(x.total)));
+  box.append(h("div",{class:"k mt"},"DECAY BY DAY (SPY UNCHANGED)"));
+  box.append(h("div",{class:"tbl-wrap"}, h("table",{class:"tbl"},
+    h("thead",null,h("tr",null,h("th",null,"Day"),h("th",null,"Earned that day"),h("th",null,""),h("th",null,"Per hour"),h("th",null,"P/L at close"))),
+    h("tbody",null, c.days.map((x,i)=>h("tr",null,
+      h("td",null, `${["SUN","MON","TUE","WED","THU","FRI","SAT"][dow(x.d)]} ${shortDate(x.d)}`, x.d===todayET()?h("div",{class:"tiny"},"rest of today"):null, x.exps?h("div",{class:"tiny",style:"color:var(--caution)"},`${x.exps} expir${x.exps>1?"e":"es"}`):null),
+      h("td",{class:"num "+(x.total>0?"bright-up":x.total<0?"bright-dn":"")}, F.susd(x.total), x.overnight?h("div",{class:"tiny"},`${F.susd(x.overnight)} ${dow(x.d)===1?"over the weekend":"overnight"}`):null),
+      h("td",{style:"width:30%"}, h("div",{style:`height:8px;border-radius:999px;background:${x.total>=0?"var(--up)":"var(--down)"};width:${Math.max(3,Math.abs(x.total)/maxAbs*100).toFixed(0)}%`})),
+      h("td",{class:"num"}, x.hrs>0.05?F.susd(x.session/x.hrs,2):"—"),
+      h("td",{class:"num"}, F.susd(x.plClose))))))));
+  if(c.days.length>1&&Math.abs(firstDay.total)>0.5){ const r=lastDay.total/ (firstDay.total||1); if(isFinite(r)&&r>1.2) box.append(h("div",{class:"note"},`Decay accelerates: the last day earns about ${r.toFixed(1)}× what ${firstDay.d===todayET()?"the rest of today":"the first day"} does, if SPY holds still.`)); }
+  // per-position
+  box.append(h("div",{class:"k mt"},"BY POSITION"));
+  box.append(h("ul",{class:"nowpos"}, S.spreads.map(p=>{ const a=p.legs.short.theta, b=p.legs.long.theta; const tp=isNum(a)&&isNum(b)?(-a+b)*100*p.qty:null;
+    const expPl=simPositions(c.px,expCloseMs(p.exp)+60000,1).find(r=>r.p===p); const nowR=(w.positions||[]).find(x=>x.short===p.short&&x.long===p.long&&x.exp===p.exp);
+    return h("li",{class:(nowR&&nowR.pl>0)?"up":(nowR&&nowR.pl<0)?"dn":""}, h("span",null, h("strong",null,`${F.strike(p.short)}/${F.strike(p.long)} ${p.kind==="call"?"CALL":"PUT"} ×${p.qty}`), h("div",{class:"dim small"},`EXP ${shortDate(p.exp)} · ${leftText(p.hoursLeft)} left · theta ${isNum(tp)?F.susd(tp,Math.abs(tp)<10?2:0)+"/day":"—"}`)),
+      h("span",{style:"text-align:right"}, h("div",{class:"pv "+(nowR&&nowR.pl>0?"bright-up":nowR&&nowR.pl<0?"bright-dn":"")}, nowR?F.susd(nowR.pl):"—"), h("div",{class:"tiny"}, expPl&&!expPl.na?`→ ${F.susd(expPl.pl)} at exp`:""))); })));
+  box.append(h("p",{class:"dim small"},"Black-Scholes on each leg's current implied volatility, with SPY held at today's price and no change in IV. Real decay also depends on SPY moving and on volatility; a move toward your short strike can outweigh a day of theta."));
+}
 function initScenarios(){
   const v=$("v-scenarios"); v.textContent="";
   v.append(h("section",{class:"panel",id:"simPanel"}));
   renderSimPanel();
+  v.append(h("section",{class:"panel",id:"thetaPanel"}));
+  try{ renderThetaPanel(); }catch(x){ diag("theta:render",{msg:String(x&&x.message||x).slice(0,160)}); }
   const chips=h("div",{class:"chips wrap",role:"group","aria-label":"Scenarios"}, SCEN.map((sc,i)=>h("button",{class:"chip",type:"button","data-i":i,onclick:()=>runScenario(sc,i)},sc.k)));
   const dS=h("input",{type:"range",min:"-3",max:"3",step:"0.1",value:"0",id:"cS","aria-label":"SPY move percent"}), iv=h("input",{type:"range",min:"-30",max:"60",step:"5",value:"0",id:"cI","aria-label":"Implied vol change percent"}), dy=h("input",{type:"range",min:"0",max:"3",step:"0.5",value:"0",id:"cD","aria-label":"Days forward"});
   const lab=h("div",{class:"small num",id:"cLab"});
@@ -3364,6 +3549,7 @@ Hard rules:
 - Never say guaranteed, can't lose, easy money or free money. Never say SPY will go up or down; use scenarios and the numbers provided.
 - Never recommend doubling down, adding to a losing position, or increasing size after a loss. If he recently lost and wants another trade, or is adding to losers, say REVENGE-TRADING RISK.
 - Don't tell him to hold or close; lay out the numbers. NO TRADE is a valid answer.
+- You CAN see his Robinhood fills and realized P/L on closed trades (section CLOSED TRADES & FILLS below). Never say you have no access to them.
 - Use only the data below. Anything not in it (live news, economic calendar beyond the stored events, breadth beyond the proxies, dealer positioning) is UNVERIFIED. Never invent numbers.
 - Keep DATA (what the market is doing), ANALYSIS (what the agents infer), THESIS (what the council believes), RISK (what could invalidate it) and ACTION (what he may choose) separate.`;
 function agentBrief(id){ const a=S.ag[id]||{}; const ev=(a.evidence||[]).slice().sort((x,y)=>y.w-x.w).slice(0,4).map(e=>(e.s>0?"+ ":e.s<0?"- ":"· ")+e.t).join("; ");
@@ -3380,11 +3566,20 @@ function ctxText(){
   L.push(`RISK: positions ${(w.positions||[]).map(p=>`${p.exp} ${p.kind} ${p.short}/${p.long} x${p.qty} P/L ${F.susd(p.pl)} short delta ${isNum(p.d)?p.d.toFixed(2):"?"} ${p.status}`).join("; ")||"none"}. Buying power ${F.usd(S.acct&&S.acct.bp,2)}. ${S.revenge?"Recent realized loss: "+S.revenge+".":""}`);
   try{ const g=simGridText(); if(g) L.push(g); }catch(x){}
   const ev=En.nextEvents(allEvents(),24*10,["HIGH","MEDIUM"]); L.push(`CATALYSTS (TradingView economic calendar + stored events): ${ev.slice(0,12).map(e=>`${e.name} ${En.fmtEventTime(e)}${e.impact==="HIGH"?" [HIGH]":""}${e.forecast!=null?` fcst ${e.forecast}`:""}${e.previous!=null?` prev ${e.previous}`:""}${e.actual!=null?` ACTUAL ${e.actual}`:""}`).join("; ")||"none in the next 10 days"}.`);
-  try{ const et=edgeText(); if(et) L.push(et); const tt=techText(); if(tt) L.push(tt); const lt=learnText(); if(lt) L.push(lt); }catch(x){}
+  try{ const et=edgeText(); if(et) L.push(et); const tt=techText(); if(tt) L.push(tt); const ft=futText(); if(ft) L.push(ft); const lt=learnText(); if(lt) L.push(lt); }catch(x){}
+  try{ L.push(fillsText()); }catch(x){}
   try{ L.push(scoreText()); const pt=paperText(); if(pt) L.push(pt); const ht=heatText(); if(ht) L.push(ht); }catch(x){}
   if(S.style&&S.style.headline){ const hl=S.style.headline; L.push(`HIS HISTORY: ${hl.closed_trades} closed SPY trades, win rate ${hl.win_rate_pct}%, profit factor ${hl.profit_factor}, avg win $${hl.avg_win} vs avg loss $${Math.abs(hl.avg_loss)}. Patterns: ${(S.style.patterns||[]).map(p=>p.pattern).join("; ")}.`); }
   return L.join("\n");
 }
+function fillsText(){
+  const cut=Date.now()-14*86400000; const L=[];
+  const fills=(S.journal||[]).filter(j=>j.kind==="trade"&&j.t>=cut).sort((a,b)=>b.t-a.t).slice(0,20);
+  if(fills.length) L.push("his Robinhood option fills, last 14 days (newest first): "+fills.map(j=>`${new Date(j.t).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZone:"America/New_York"})} ET ${j.text}${j.strat?` [${j.strat}]`:""}${j.council?` (council that day: ${j.council.thesis} ${j.council.strength})`:""}`).join("; "));
+  const closes=(S.pnl||[]).map(t=>({ts:Date.parse(t.timestamp), g:n(t.realized_gain), d:t.description||t.name||t.strategy||""})).filter(x=>isFinite(x.ts)&&isNum(x.g)).sort((a,b)=>b.ts-a.ts).slice(0,15);
+  if(closes.length){ const tot=closes.reduce((a,x)=>a+x.g,0); L.push(`realized P/L on his last ${closes.length} SPY closes (Robinhood P/L history): ${closes.map(x=>`${new Date(x.ts).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"America/New_York"})} ${F.susd(x.g,2)}${x.d?` ${x.d}`:""}`).join("; ")} (sum ${F.susd(tot,2)})`); }
+  const rt=realizedToday(); if(rt.cnt) L.push(`realized today: ${F.susd(rt.sum,2)} over ${rt.cnt} close${rt.cnt>1?"s":""}`);
+  return L.length?"CLOSED TRADES & FILLS (read-only from Robinhood; he can see these, so use them when he asks about past or closed trades): "+L.join(". ")+".":"CLOSED TRADES & FILLS: none loaded yet (fills refresh every 10 minutes while the page is open)."; }
 function sampleErr(code){ if(["not_granted","sampling_disabled","capability_disabled","not_declared"].includes(code)) return "Claude isn't available in this view."; if(code==="rate_limited") return "Too many requests. Try again in a minute."; if(code==="session_expired") return "Your session expired. Sign in again."; if(code==="refused") return "The request was declined. Try rephrasing it."; return "The answer was interrupted"+(code?" ("+code+")":"")+"."; }
 
 function openCouncil(tab){
@@ -3399,7 +3594,7 @@ function openCouncil(tab){
   openSheet("SOL · THE COUNCIL", body, {key:"council:"+tab});
   if(tab==="ask"){ const th=$("councilThread"); if(th) th.scrollTop=th.scrollHeight; }
 }
-const BUILD="v23"; try{ if(window.__spyosTest) window.__os={get S(){return S;},En,ctxText:()=>ctxText()}; }catch(e){}
+const BUILD="v29"; try{ if(window.__spyosTest) window.__os={get S(){return S;},En,ctxText:()=>ctxText()}; }catch(e){}
 let diagBuf=[];
 function diag(where,info){ try{ diagBuf.unshift(Object.assign({t:new Date().toISOString(),build:BUILD,where},info)); diagBuf=diagBuf.slice(0,40); if(S.db&&S.uid) S.db.doc(`data/users/${S.uid}/diag`).set({entries:diagBuf}).catch(()=>{}); }catch(x){} }
 function sampleWithTimeout(prompt,opts,ms,onTick){
@@ -3448,6 +3643,24 @@ function simCards(list,th){
     h("button",{class:"why",type:"button",onclick:()=>{ S.sim={price:x.px,date:x.date,min:x.min,iv:x.ivc}; closeSheet(); switchView("scenarios"); renderSimPanel(); const el=$("simPanel"); if(el) el.scrollIntoView({behavior:"smooth"}); }},"OPEN"))));
   return box;
 }
+// ---------- live SPY price check before every council/agent answer ----------
+function quoteFresh(q){ if(!q) return false; const t=Date.parse(q.venue_last_trade_time); if(!isFinite(t)) return false; const si=sessionInfo(); return !si.open || Date.now()-t<=180000; }
+async function fetchSpyNow(){ const d=await rh("get_equity_quotes",{symbols:["SPY"]}); const r=(d&&d.results||[]).find(x=>x.quote&&x.quote.symbol==="SPY"); return r?r.quote:null; }
+async function liveSpyCheck(onWait){
+  if(S.demo||!S.mcp) return {ok:false, demo:true};
+  const t0=Date.now(); let tries=0;
+  while(true){
+    tries++; let q=null; try{ q=await fetchSpyNow(); }catch(e){ diag("spycheck:err",{msg:String(e&&e.message||e&&e.code||e).slice(0,120)}); }
+    if(q&&isNum(n(q.last_trade_price))&&quoteFresh(q)){ S.quotes.SPY=q; analyze(); const qt=S.quote&&S.quote.time; S.spyCheck={at:Date.now(), price:S.m&&S.m.price, quoteT:qt, tries}; return Object.assign({ok:true},S.spyCheck); }
+    if(Date.now()-t0>120000) return {ok:false, tries};
+    // wait for the next refresh (the page refreshes every 60 s), then try again
+    const before=S.live.core||0; if(onWait) onWait(tries);
+    for(let i=0;i<20;i++){ await sleep(1000); if((S.live.core||0)>before) break; }
+  }
+}
+function spyCheckLine(c){ if(c&&c.ok) return `LIVE SPY CHECK (re-fetched from Robinhood right before this answer): SPY ${F.p(c.price)}, last trade ${etClock(c.quoteT,true)} ET. Use this price; quote it in the DATA line as "SPY ${F.p(c.price)} at ${etClock(c.quoteT)} ET".`;
+  if(c&&c.demo) return "LIVE SPY CHECK: not available (demo data).";
+  return `LIVE SPY CHECK FAILED: no fresh SPY quote after waiting for a refresh. Last known SPY ${F.p(S.m&&S.m.price)} at ${S.quote&&S.quote.time?etClock(S.quote.time)+" ET":"unknown time"}. Say in DATA that the price could not be re-checked and may be stale.`; }
 async function askCouncil(q){
   diag("ask:enter",{sheet:S.sheet||null});
   try{ if(S.sheet!=="council:ask"||!$("councilThread")) openCouncil("ask"); }catch(e){ diag("ask:open-err",{msg:String(e&&e.message||e).slice(0,200),stack:String(e&&e.stack||"").slice(0,400)}); }
@@ -3461,9 +3674,13 @@ async function askCouncil(q){
   if(!S.sample){ const t="Claude isn't available in this view. The council's rules-based view:\n\n"+rulesView(); bot.innerHTML=richText(t); S.threads.council.push({role:"assistant",content:t}); saveThreads(); return; }
   bot.append(h("span",{class:"dim small"}," Asking Claude…"));
   ORDER.forEach(id=>setThinking(id,true));
+  if(!S.live.fills) await loadFills().catch(()=>{});
   let got=false; const note=bot.querySelector(".dim.small");
+  if(note) note.textContent=" Checking SPY's live price…";
+  const spyChk=await liveSpyCheck(n2=>{ if(note) note.textContent=` No fresh SPY price yet. Waiting for the next refresh (try ${n2})…`; });
+  if(note) note.textContent=spyChk.ok?` SPY ${F.p(spyChk.price)} at ${etClock(spyChk.quoteT)} ET checked. Asking Claude…`:" Asking Claude…";
   try{
-    const prompt=`${RULES}\n\nYou answer as SOL, the council at the center, synthesizing five agents: ASTRA (market scout), LYRA (options flow), ATLAS (macro), NYX (the skeptic) and LUNA (risk guardian). Refer to them by these names.\n\n${ctxText()}\n\nConversation so far:\n${S.threads.council.slice(-7,-1).map(m=>(m.role==="user"?"Jacob: ":"Council: ")+m.content).join("\n")}\n\nJacob asks: ${q}\n\nAnswer in under 170 words using exactly these labeled lines, each starting on a new line: DATA:, ANALYSIS:, THESIS:, RISK:, ACTION: (ACTION lists choices he could make; you never act). Plain text, no markdown headings.`;
+    const prompt=`${RULES}\n\nYou answer as SOL, the council at the center, synthesizing five agents: ASTRA (market scout), LYRA (options flow), ATLAS (macro), NYX (the skeptic) and LUNA (risk guardian). Refer to them by these names.\n\n${ctxText()}\n${spyCheckLine(spyChk)}\n\nConversation so far:\n${S.threads.council.slice(-7,-1).map(m=>(m.role==="user"?"Jacob: ":"Council: ")+m.content).join("\n")}\n\nJacob asks: ${q}\n\nAnswer in under 170 words using exactly these labeled lines, each starting on a new line: DATA:, ANALYSIS:, THESIS:, RISK:, ACTION: (ACTION lists choices he could make; you never act). Plain text, no markdown headings.`;
     const sims=[]; const useTools=S.spreads.length>0 && await sampleToolsOK();
     const opts={cache:false,onText:({text})=>{ if(text){ got=true; bot.innerHTML=richText(text); th.scrollTop=th.scrollHeight; } }};
     if(useTools) opts.tools=[simTool(sims)];
@@ -3487,9 +3704,12 @@ async function askAgent(id,inp,th,btn){
   const bot=h("div",{class:"msg bot"},h("span",{class:"thinking-dots"},h("i"),h("i"),h("i"))); th.append(bot);
   if(!S.sample){ const a=S.ag[id]||{}; const t=(id==="skeptic"?a.verdict+" "+a.argument:a.thesis)||"No output yet."; bot.textContent=t; S.threads[id].push({role:"assistant",content:t}); return; }
   btn.disabled=true; setThinking(id,true);
-  bot.append(h("span",{class:"dim small"}," Asking Claude…"));
+  bot.append(h("span",{class:"dim small"}," Checking SPY's live price…"));
+  const aNote=bot.querySelector(".dim.small");
+  const spyChk=await liveSpyCheck(n2=>{ if(aNote) aNote.textContent=` No fresh SPY price yet. Waiting for the next refresh (try ${n2})…`; });
+  if(aNote) aNote.textContent=" Asking Claude…";
   try{
-    const prompt=`${RULES}\n\nYou are ${AG[id].name} (${AG[id].role}). Your responsibility: ${AG[id].resp} Stay inside it and say when a question belongs to another agent.\nYour engine output: ${agentBrief(id)}\n\nShared context:\n${ctxText()}\n\nRecent thread:\n${S.threads[id].slice(-7,-1).map(m=>(m.role==="user"?"Jacob: ":AG[id].name+": ")+m.content).join("\n")}\n\nJacob asks: ${q}\nAnswer in under 120 words, plain text.`;
+    const prompt=`${RULES}\n\nYou are ${AG[id].name} (${AG[id].role}). Your responsibility: ${AG[id].resp} Stay inside it and say when a question belongs to another agent.\nYour engine output: ${agentBrief(id)}\n\nShared context:\n${ctxText()}\n${spyCheckLine(spyChk)}\n\nRecent thread:\n${S.threads[id].slice(-7,-1).map(m=>(m.role==="user"?"Jacob: ":AG[id].name+": ")+m.content).join("\n")}\n\nJacob asks: ${q}\nAnswer in under 120 words, plain text.`;
     const r=await sampleWithTimeout(prompt,{cache:false,onText:({text})=>{ if(text) bot.innerHTML=richText(text); }},60000);
     const text=(r&&r.text||"").trim(); if(!text) throw {code:"empty"};
     S.threads[id].push({role:"assistant",content:text}); bot.innerHTML=richText(text); remember(id,"Answered: "+q.slice(0,60)); }
@@ -3587,7 +3807,7 @@ function renderView(){
   else if(v==="market"){ const ae=document.activeElement; if(!(ae&&ae.closest&&ae.closest("#v-market form"))) renderMarket(); }
   else if(v==="positions") renderPositions();
   else if(v==="agents") renderAgentsView();
-  else if(v==="scenarios"){ if(!$("scResult")) initScenarios(); else { const ae=document.activeElement; if(!(ae&&ae.closest&&ae.closest("#simPanel"))) renderSimPanel(); if(S.lastScenario) runScenario(S.lastScenario.sc,S.lastScenario.i); if(!S.gateResult){ const o=$("gateOut"); if(o){ o.textContent=""; o.append(gateView(S.gate0,null)); } } } }
+  else if(v==="scenarios"){ if(!$("scResult")) initScenarios(); else { const ae=document.activeElement; if(!(ae&&ae.closest&&ae.closest("#simPanel"))) renderSimPanel(); try{ renderThetaPanel(); }catch(x){} if(S.lastScenario) runScenario(S.lastScenario.sc,S.lastScenario.i); if(!S.gateResult){ const o=$("gateOut"); if(o){ o.textContent=""; o.append(gateView(S.gate0,null)); } } } }
   else if(v==="journal"){ if(!$("jList")) initJournal(); else renderJournal(); }
   else if(v==="edge"){ try{ renderEdge(); }catch(x){ diag("edge:render",{msg:String(x&&x.message||x).slice(0,160)}); } }
 }
@@ -3601,9 +3821,9 @@ async function cycle(full){
     if(full||!S.live.bars||Date.now()-S.live.bars>300000) await loadBars().catch(e=>{ S.err.bars=e; });
     analyze(); renderAll();
     if(full||!S.live.chain||Date.now()-S.live.chain>300000){ await loadChain().catch(e=>{ S.err.chain=e; }); analyze(); renderAll(); }
-    { const tb=JSON.stringify([S.tech&&S.tech.tvAt,S.tech&&S.tech.tdAt,S.tvCal&&S.tvCal.at]);
-      await Promise.all([ loadTech(full).catch(x=>diag("tech:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)})), loadCalendar(full).catch(x=>{ S.err.cal=x; diag("cal:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)}); }), loadTvNews(full).catch(()=>{}) ]);
-      if(JSON.stringify([S.tech&&S.tech.tvAt,S.tech&&S.tech.tdAt,S.tvCal&&S.tvCal.at])!==tb){ analyze(); renderAll(); } }
+    { const tb=JSON.stringify([S.tech&&S.tech.tvAt,S.tech&&S.tech.tdAt,S.tvCal&&S.tvCal.at,S.fut&&S.fut.at]);
+      await Promise.all([ loadTech(full).catch(x=>diag("tech:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)})), loadCalendar(full).catch(x=>{ S.err.cal=x; diag("cal:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)}); }), loadTvNews(full).catch(()=>{}), loadFutures(full).catch(x=>diag("fut:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)})) ]);
+      if(JSON.stringify([S.tech&&S.tech.tvAt,S.tech&&S.tech.tdAt,S.tvCal&&S.tvCal.at,S.fut&&S.fut.at])!==tb){ analyze(); renderAll(); } }
     if(!S.macro||Date.now()-(S.live.macro||0)>3600000){ await loadMacro(false).catch(()=>{}); analyze(); renderAll(); }
     try{ recordCall(); gradeCalls(); const wb=JSON.stringify(En.getWeights()); runLearning(); if(JSON.stringify(En.getWeights())!==wb){ analyze(); renderAll(); } }catch(x){ diag("score:err",{msg:String(x&&x.message||x).slice(0,160)}); }
     await loadVixYear().catch(x=>diag("vix1y:err",{msg:String(x&&x.message||x&&x.code||x).slice(0,160)}));
@@ -3762,6 +3982,7 @@ start();
 </script>
 </body>
 </html>
+
 
 
 </body></html>
