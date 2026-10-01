@@ -284,7 +284,10 @@ export function createMuseAdapter({
     if (t > exp) throw new MuseError(ErrorCode.APPROVAL_EXPIRED, 'The approval has expired. Nothing was sent.');
   }
 
-  const sinkOk = s => s && ['appendPreSend', 'appendFinal', 'isApprovalUsed', 'countPreSendOnDay'].every(m => typeof s[m] === 'function');
+  // The sink must be able to prove an approval was issued (findApproval), detect reuse, count sends, and append records.
+  const sinkOk = s => s && ['appendPreSend', 'appendFinal', 'isApprovalUsed', 'countPreSendOnDay', 'findApproval'].every(m => typeof s[m] === 'function');
+  // Private snapshot of the caller's approval (own enumerable fields only), so it cannot change between checks.
+  const copyApproval = a => (isPlainObject(a) ? Object.freeze(Object.fromEntries(Object.keys(a).map(k => [k, a[k]]))) : a);
 
   async function analyzeTcc(snapshot, options) {
     const t0 = now();
@@ -305,16 +308,27 @@ export function createMuseAdapter({
       const b = buildTcc(snapshot, pf, ctx);
 
       stage = 'approval';
-      checkApproval(options?.approval, b.snapSha, b.payloadSha, now());
-      ctx.approval_id = options.approval.approval_id;
+      const approval = copyApproval(options?.approval);
+      checkApproval(approval, b.snapSha, b.payloadSha, now());
+      ctx.approval_id = approval.approval_id;
       ctx.approval_bound = true;
 
       stage = 'audit';
       if (!sinkOk(auditSink)) throw new MuseError(ErrorCode.AUDIT_FAILED, 'No durable audit sink is configured. Nothing was sent.');
-      let used, sentToday;
-      try { used = await auditSink.isApprovalUsed(ctx.approval_id); sentToday = await auditSink.countPreSendOnDay(utcDay(t0)); }
-      catch { throw new MuseError(ErrorCode.AUDIT_FAILED, 'The audit sink could not be read. Nothing was sent.'); }
+      let persisted, used, sentToday;
+      try {
+        persisted = await auditSink.findApproval(ctx.approval_id);
+        used = await auditSink.isApprovalUsed(ctx.approval_id);
+        sentToday = await auditSink.countPreSendOnDay(utcDay(t0));
+      } catch { throw new MuseError(ErrorCode.AUDIT_FAILED, 'The audit sink could not be read. Nothing was sent.'); }
       stage = 'approval';
+      // The approval must have been ISSUED through the durable audit sink, not merely constructed by the caller.
+      if (persisted === null || persisted === undefined) {
+        throw new MuseError(ErrorCode.APPROVAL_MISSING, 'This approval was not issued through the audit sink. Nothing was sent.');
+      }
+      if (!isPlainObject(persisted) || Object.keys(persisted).sort().join(',') !== APPROVAL_KEYS.join(',') || APPROVAL_KEYS.some(k => persisted[k] !== approval[k])) {
+        throw new MuseError(ErrorCode.APPROVAL_MISMATCH, 'The supplied approval does not match the approval recorded in the audit sink. Nothing was sent.');
+      }
       if (used === true || tccUsedApprovals.has(ctx.approval_id)) throw new MuseError(ErrorCode.APPROVAL_REUSED, 'This approval has already been used. A new request needs a fresh approval. Nothing was sent.');
       stage = 'throttle';
       const today = Math.max(Number.isInteger(sentToday) ? sentToday : Infinity, tccSentByDay.get(utcDay(t0)) ?? 0);

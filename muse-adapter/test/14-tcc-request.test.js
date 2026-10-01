@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { ErrorCode, tccSystemPrompt, MODEL_JSON_SCHEMA_TCC, TCC_POLICY } from '../src/index.js';
 import { canonicalJson, sha256 } from '../src/audit.js';
 import { jsonResponse, FAKE_KEY } from './helpers/fixtures.js';
-import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, PINNED_URL, validReview, tccCompletion } from './helpers/tcc.js';
+import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, issue, PINNED_URL, validReview, tccCompletion } from './helpers/tcc.js';
 
 const snap = tccSnapshot();
 const T = createdMs(snap);
@@ -13,7 +13,7 @@ const shaOf = s => createHash('sha256').update(s).digest('hex');
 async function send(respond, { approvalId = 'APR-00112233aabbccdd', adapterBundle } = {}) {
   const b = adapterBundle ?? tccAdapter({ fetchImpl: countingFetch(respond), now: () => T + 1000 });
   const p = b.adapter.prepareTccRequest(snap);
-  const r = await b.adapter.analyze(snap, { approval: approvalFor(p, T, { id: approvalId }) });
+  const r = await b.adapter.analyze(snap, { approval: await issue(b.sink, approvalFor(p, T, { id: approvalId })) });
   return { r, p, calls: b.fetchImpl.calls, bundle: b };
 }
 

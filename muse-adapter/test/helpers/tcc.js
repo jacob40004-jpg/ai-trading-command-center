@@ -18,10 +18,12 @@ export const createdMs = snap => Date.parse(snap.created_at);
 export const reseal = snap => { snap.snapshot_id = expectedSnapshotId(snap); return snap; };
 export { makeRecord, mutated };
 
-export function memSink({ failPreSend = false, failFinal = false, failRead = false } = {}) {
-  const pre = [], fin = [];
+export function memSink({ failPreSend = false, failFinal = false, failRead = false, failFind = false } = {}) {
+  const pre = [], fin = [], approvals = [];
   return {
-    pre, fin,
+    pre, fin, approvals,
+    async appendApproval(a) { approvals.push({ ...a }); },
+    async findApproval(id) { if (failRead || failFind) throw new Error('unreadable'); return approvals.filter(a => a.approval_id === id).map(a => ({ ...a })).pop() ?? null; },
     async appendPreSend(r) { if (failPreSend) throw new Error('disk full'); pre.push(r); },
     async appendFinal(r) { if (failFinal) throw new Error('disk full'); fin.push(r); },
     async isApprovalUsed(id) { if (failRead) throw new Error('unreadable'); return pre.some(r => r.approval_id === id); },
@@ -45,6 +47,9 @@ export function tccAdapter({ fetchImpl = countingFetch(), now, sink = memSink(),
   const adapter = createMuseAdapter({ env, overrides: { minGapMs: 0, ...overrides }, fetchImpl, now, sleep: async () => {}, auditSink: sink });
   return { adapter, fetchImpl, sink };
 }
+
+// Models the operator's "approve" step: the approval is recorded in the sink, which is what the adapter checks against.
+export async function issue(sink, approval) { await sink.appendApproval(approval); return approval; }
 
 export function approvalFor(prep, issuedMs, { ttlMs = 600000, id = 'APR-00112233aabbccdd', snapshotSha, payloadSha } = {}) {
   return { approval_id: id, snapshot_sha256: snapshotSha ?? prep.snapshot_sha256, payload_sha256: payloadSha ?? prep.payload_sha256,

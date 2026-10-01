@@ -7,19 +7,21 @@ import { join } from 'node:path';
 import { ErrorCode, TCC_AUDIT_FIELDS, createMuseAdapter } from '../src/index.js';
 import { createFileAuditSink, REPO_ROOT } from '../scripts/audit-sink.mjs';
 import { jsonResponse, FAKE_KEY } from './helpers/fixtures.js';
-import { tccSnapshot, createdMs, countingFetch, memSink, approvalFor, validReview, tccCompletion, TCC_ENV } from './helpers/tcc.js';
+import { tccSnapshot, createdMs, countingFetch, memSink, approvalFor, issue, validReview, tccCompletion, TCC_ENV } from './helpers/tcc.js';
 
 const snap = tccSnapshot();
 const T = createdMs(snap);
 const COMPLETION_MARKER = 'COMPLETION-MARKER-resistance-sits-close';
 const tmp = () => mkdtempSync(join(tmpdir(), 'm3b-audit-'));
 
-async function fullRun(sink, { id = 'APR-00112233aabbccdd' } = {}) {
+async function fullRun(sink, { id = 'APR-00112233aabbccdd', issued = true } = {}) {
   const review = validReview(snap); review.market_assessment.summary = `${COMPLETION_MARKER} and trend evidence is mixed.`;
   const f = countingFetch(() => jsonResponse(tccCompletion(review), 200, { 'x-request-id': 'req_0123' }));
   const a = createMuseAdapter({ env: TCC_ENV, overrides: { minGapMs: 0 }, fetchImpl: f, now: () => T + 1000, auditSink: sink });
   const p = a.prepareTccRequest(snap);
-  return { r: await a.analyze(snap, { approval: approvalFor(p, T, { id }) }), p, calls: f.calls };
+  const approval = approvalFor(p, T, { id });
+  if (issued) { try { await issue(sink, approval); } catch { /* a corrupt or refusing sink is what some tests exercise */ } }
+  return { r: await a.analyze(snap, { approval }), p, calls: f.calls };
 }
 
 test('the TCC audit record has exactly the v2 fields and contains NO snapshot, prompt, completion, credential or identifier', async () => {
@@ -54,8 +56,9 @@ test('the TCC audit record has exactly the v2 fields and contains NO snapshot, p
 
 test('token usage is recorded as returned, and left null (never invented) when Meta does not return it', async () => {
   const f = countingFetch(() => { const c = tccCompletion(validReview(snap)); delete c.usage; return jsonResponse(c); });
-  const a = createMuseAdapter({ env: TCC_ENV, overrides: { minGapMs: 0 }, fetchImpl: f, now: () => T + 1000, auditSink: memSink() });
-  const r = await a.analyze(snap, { approval: approvalFor(a.prepareTccRequest(snap), T) });
+  const sink = memSink();
+  const a = createMuseAdapter({ env: TCC_ENV, overrides: { minGapMs: 0 }, fetchImpl: f, now: () => T + 1000, auditSink: sink });
+  const r = await a.analyze(snap, { approval: await issue(sink, approvalFor(a.prepareTccRequest(snap), T)) });
   assert.equal(r.ok, true);
   assert.equal(r.audit.token_usage, null); assert.equal(r.audit.estimated_cost_usd, null);
 });
@@ -73,7 +76,7 @@ test('FILE SINK: outside the repository, directory 0700, file 0600, one line per
       assert.equal(statSync(join(sink.dir, files[0])).mode & 0o777, 0o600);
     }
     const lines = readFileSync(join(sink.dir, files[0]), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-    assert.deepEqual(lines.map(l => l.record_type), ['PRE_SEND', 'FINAL']);
+    assert.deepEqual(lines.map(l => l.record_type), ['APPROVAL', 'PRE_SEND', 'FINAL']);   // issued, then sent, then concluded
     assert.ok(!readFileSync(join(sink.dir, files[0]), 'utf8').includes(FAKE_KEY));
     assert.ok(!readFileSync(join(sink.dir, files[0]), 'utf8').includes(COMPLETION_MARKER));
   } finally { rmSync(dir, { recursive: true, force: true }); }

@@ -3,13 +3,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ErrorCode, createMuseAdapter } from '../src/index.js';
 import { createMetaClient, buildRequestBody } from '../src/client.js';
-import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, reseal, TCC_ENV } from './helpers/tcc.js';
+import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, reseal, issue, TCC_ENV } from './helpers/tcc.js';
 import { FAKE_KEY } from './helpers/fixtures.js';
 
 const snap = tccSnapshot();
 const T = createdMs(snap);
 const prepAt = t => tccAdapter({ now: () => t }).adapter.prepareTccRequest(snap);
-async function attempt({ now = T + 1000, approval, sink = memSink(), env, overrides, s = snap } = {}) {
+// issued: record the approval in the sink first (the operator's approve step). Gates under test here fail before or
+// regardless of issuance; the issuance check itself is tested separately in test/18.
+async function attempt({ now = T + 1000, approval, sink = memSink(), env, overrides, s = snap, issued = true } = {}) {
+  if (issued && approval && typeof approval === 'object' && !Array.isArray(approval) && typeof sink?.appendApproval === 'function') await issue(sink, approval);
   const f = countingFetch();
   const { adapter } = tccAdapter({ fetchImpl: f, now: () => now, sink, env, overrides });
   const r = await adapter.analyze(s, approval === undefined ? {} : { approval });
@@ -84,8 +87,8 @@ test('APPROVAL expiry: 10-minute window, exact boundaries, not-yet-valid and ove
 
 test('APPROVAL is single-use: reuse fails in the same process AND after a restart that shares the audit sink', async () => {
   const p = prepAt(T + 1000);
-  const a = approvalFor(p, T);
   const sink = memSink();
+  const a = await issue(sink, approvalFor(p, T));
   const f = countingFetch();
   const { adapter } = tccAdapter({ fetchImpl: f, now: () => T + 1000, sink });
   assert.equal((await adapter.analyze(snap, { approval: a })).ok, true);
@@ -111,6 +114,7 @@ test('AUDIT gates: no sink, unreadable sink, or a failed PRE_SEND write -> AUDIT
   const p = prepAt(T + 1000);
   const a = approvalFor(p, T);
   for (const sink of [null, { appendPreSend() {} }, memSink({ failRead: true }), memSink({ failPreSend: true })]) {
+    if (sink?.appendApproval) await issue(sink, a);
     const f = countingFetch();
     const ad = createMuseAdapter({ env: TCC_ENV, overrides: { minGapMs: 0 }, fetchImpl: f, now: () => T + 1000, auditSink: sink });
     const r = await ad.analyze(snap, { approval: a });
@@ -169,8 +173,8 @@ test('GOVERNOR still applies: the minimum gap blocks a second approved request, 
   const p = prepAt(T + 1000);
   const sink = memSink(), f = countingFetch();
   const { adapter } = tccAdapter({ fetchImpl: f, now: () => T + 1000, sink, overrides: { minGapMs: 60_000 } });
-  assert.equal((await adapter.analyze(snap, { approval: approvalFor(p, T, { id: 'APR-1111111111111111' }) })).ok, true);
-  const r = await adapter.analyze(snap, { approval: approvalFor(p, T, { id: 'APR-2222222222222222' }) });
+  assert.equal((await adapter.analyze(snap, { approval: await issue(sink, approvalFor(p, T, { id: 'APR-1111111111111111' })) })).ok, true);
+  const r = await adapter.analyze(snap, { approval: await issue(sink, approvalFor(p, T, { id: 'APR-2222222222222222' })) });
   assert.equal(r.error.code, ErrorCode.RATE_LIMITED_LOCAL); assert.equal(f.calls.length, 1);
 });
 

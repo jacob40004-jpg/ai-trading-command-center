@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { ErrorCode, validateTccModelContent } from '../src/index.js';
 import { findExecutableInstruction } from '../src/detectors.js';
 import { jsonResponse } from './helpers/fixtures.js';
-import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, validReview, tccCompletion } from './helpers/tcc.js';
+import { tccSnapshot, createdMs, tccAdapter, countingFetch, memSink, approvalFor, issue, validReview, tccCompletion } from './helpers/tcc.js';
 
 const snap = tccSnapshot();
 const T = createdMs(snap);
@@ -13,7 +13,7 @@ async function roundTrip(payload, { sink = memSink(), status = 200 } = {}) {
   const f = countingFetch(() => jsonResponse(payload, status));
   const { adapter } = tccAdapter({ fetchImpl: f, now: () => T + 1000, sink });
   const p = adapter.prepareTccRequest(snap);
-  return { r: await adapter.analyze(snap, { approval: approvalFor(p, T) }), calls: f.calls.length, sink };
+  return { r: await adapter.analyze(snap, { approval: await issue(sink, approvalFor(p, T)) }), calls: f.calls.length, sink };
 }
 
 test('a valid review is accepted, labelled advisory and untrusted, with provenance hashes and unresolvable claims removed', async () => {
