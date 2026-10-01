@@ -3363,7 +3363,7 @@ function initGate(){
   const exp=h("select",{id:"gExp","aria-label":"Expiration"}, exps.map(d=>h("option",{value:d, selected:d===nextFriday()?true:null},`${shortDate(d)} (${["SUN","MON","TUE","WED","THU","FRI","SAT"][dow(d)]})`)));
   const shortK=h("input",{id:"gShort",type:"number",step:"1",inputmode:"numeric","aria-label":"Short strike",value:isNum(P)?String(Math.floor(P-(isNum(em)?em*1.2:6))):""});
   const width=h("select",{id:"gWidth","aria-label":"Width"}, [1,2,5].map(x=>h("option",{value:x},`$${x} wide`)));
-  const qty=h("input",{id:"gQty",type:"number",min:"1",max:"20",step:"1",value:"1","aria-label":"Contracts"});
+  const qty=h("input",{id:"gQty",type:"number",min:"1",max:"3",step:"1",value:"1","aria-label":"Contracts"});
   kind.addEventListener("change",()=>{ const P2=S.m&&S.m.price, e2=S.m&&S.m.em; if(isNum(P2)) shortK.value=String(kind.value==="put"?Math.floor(P2-(isNum(e2)?e2*1.2:6)):Math.ceil(P2+(isNum(e2)?e2*1.2:6))); });
   g.append(h("div",{class:"card-head"}, h("span",{class:"lbl lbl-hi"},"TRADE GATE"), cat("ACTION")),
     h("p",{class:"small dim"},"Checks a proposed spread against the market, your positions, your account and the agents. It never places orders; you place trades yourself in the Robinhood app after confirming the exact order."),

@@ -20,6 +20,8 @@ export const ALLOWED_CHANGE = new Set([
   's1:drCaptureScheduled#0', 's1:drGateTrade#0', 's1:drRecordPaper#0', 's1:drRecordGate#0', 's1:drDetail#0', 's1:drResolve#0',
   // v30 correction pass (approved): canonical book risk feeds LUNA (watcher) + account-risk card; neutral export header; BUILD label
   's1:watcher#0', 's1:accountRiskBlock#0', 's1:drExport#0', 's1:BUILD#0',
+  // v30 quantity UI correction (approved): input max 20 -> 3 (UX only; the Gate remains the enforcement authority)
+  's1:initGate#0',
 ]);
 // New top-level declarations the implementation may add (names only; anything else is a failure).
 export const ALLOWED_NEW = new Set(['HARD_RULES', 'HARD_RULES_HASH', 'HARD_RULES_POLICY', 'hrFreeze', 'hrHash', 'etDateOf', 'calendarDte', 'toCents',
