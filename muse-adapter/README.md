@@ -29,7 +29,7 @@ selection. Changing the list requires an explicit code change.
 
 ## Commands
 ```
-npm test                      # 195 tests (1 opt-in live test is skipped by default); no network needed
+npm test                      # 205 tests (1 opt-in live test is skipped by default); no network needed
 npm run coverage              # same, with coverage
 npm run inspect:security      # static proof of no path to brokers / orders / gate / agents / records
 MUSE_LIVE_SMOKE=1 META_MODEL_API_KEY=... node scripts/live-smoke.mjs   # opt-in live call, synthetic fixture only, ONE request
