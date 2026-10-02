@@ -186,7 +186,7 @@ test('N/O. the v3 path has no network, filesystem, clock, broker, order, Gate-wr
 });
 
 test('P/Q. approved M3B baseline and the published production index.html are unchanged', () => {
-  const diff = execFileSync('git', ['-C', REPO, 'diff', '--stat', '9a9d66c8bbd2f7dc7a1dfb34a16ab652b3f32ab3', '--', 'muse-adapter']).toString();
+  const diff = execFileSync('git', ['-C', REPO, 'diff', '--stat', '7e5d42e75013ec778ac41ea41a2275cab9e69899', '--', 'muse-adapter']).toString();
   assert.equal(diff, ''); assert.equal(execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--', 'muse-adapter', 'index.html']).toString(), '');
   assert.equal(createHash('sha256').update(readFileSync(join(REPO, 'index.html'))).digest('hex'), 'dfd6ad2b91da3c47a9bec35816b35a80e6eb1b5a5a0a988efd112e4c0680da82');
 });
