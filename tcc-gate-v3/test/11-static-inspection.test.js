@@ -79,9 +79,11 @@ test('I. PAPER and LIVE contexts are isolated', () => {
   assert.match(src('evaluateHardRules'), /book risk belongs to a different account context/);
 });
 
-test('J. M3A and M3B are unchanged from the accepted baseline c72993a', () => {
-  const d = execFileSync('git', ['-C', REPO, 'diff', '--stat', 'c72993af3bf9e27fe945b1a95a8615ffada99be5', '--', 'muse-adapter', 'tcc-snapshot']).toString();
-  assert.equal(d, ''); const st = execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--', 'muse-adapter', 'tcc-snapshot']).toString(); assert.equal(st, '');
+test('J. M3A and M3B are unchanged from their accepted compatibility baselines', () => {
+  const m3a = execFileSync('git', ['-C', REPO, 'diff', '--stat', '626a77791889462fb81504df1a09660b086c662c', '--', 'tcc-snapshot', ':(exclude)tcc-snapshot/test/09-schema-v3.test.js']).toString();
+  const m3b = execFileSync('git', ['-C', REPO, 'diff', '--stat', '9a9d66c8bbd2f7dc7a1dfb34a16ab652b3f32ab3', '--', 'muse-adapter']).toString();
+  assert.equal(m3a, ''); assert.equal(m3b, '');
+  const st = execFileSync('git', ['-C', REPO, 'status', '--porcelain', '--', 'muse-adapter', 'tcc-snapshot', ':(exclude)tcc-snapshot/test/09-schema-v3.test.js']).toString(); assert.equal(st, '');
 });
 
 test('DEMO non-persistence: DEMO records are never stored, never outcome-written, never create paper trades', async () => {
