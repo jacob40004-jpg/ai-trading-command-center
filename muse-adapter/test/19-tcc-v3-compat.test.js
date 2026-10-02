@@ -60,3 +60,36 @@ test('v3 approved path preserves single-use approval binding and records schema 
   assert.equal(r.audit.snapshot_schema_version,3); assert.equal(r.audit.snapshot_sha256,prep.snapshot_sha256); assert.equal(r.audit.request_payload_sha256,prep.payload_sha256);
   const again=await adapter.analyze(snap,{approval}); assert.equal(again.ok,false); assert.equal(fetchImpl.calls.length,1,'approval reuse must not send');
 });
+
+test('v3 canonical book-risk accepts v30 round/ceil pairs and rejects impossible pairs',()=>{
+  const cases=[
+    [69.86,6986,true],   // exact / same integer bp
+    [69.85,6986,true],   // raw 6985.4bp -> pct rounds down, bp ceils
+    [12.34,1235,true],   // raw 1234.2bp -> pct rounds down, bp ceils
+    [69.85,6987,false],  // impossible: more than one bp apart
+    [69.86,6985,false],  // impossible: ceil bp cannot be below rounded pct bp
+  ];
+  for(const [pct,bp,ok] of cases){ const {snap}=snap3(); snap.trade_gate.book_risk.risk_pct=pct; snap.trade_gate.book_risk.risk_basis_points=bp; reseal(snap); assert.equal(validateTccSnapshot(snap).ok,ok,`${pct}/${bp}`); }
+});
+
+test('v3 hard-rule status cannot claim a hard failure when all rules passed',()=>{
+  const {snap}=snap3(); const h=snap.trade_gate.hard_rules;
+  h.results[0].result='PASS'; h.results[0].observed=9; h.results[0].reason_code='WITHIN_LIMIT';
+  h.results[1].result='PASS'; h.results[1].observed=5; h.results[1].reason_code='MEETS_MINIMUM';
+  h.results[2].result='PASS'; h.results[2].observed=25; h.results[2].reason_code='MEETS_MINIMUM';
+  h.results[3].result='PASS'; h.results[3].reason_code='WITHIN_LIMIT'; h.passed=true;
+  // Leave the hard-failure status in place: this must be rejected.
+  reseal(snap); assert.equal(validateTccSnapshot(snap).ok,false);
+});
+
+test('v3 HR-BOOK-RISK preserves only the exact 10.0000 rounding ambiguity',()=>{
+  for(const [observed,result,reason,ok] of [
+    [9.9999,'PASS','WITHIN_LIMIT',true], [9.9999,'FAIL','ABOVE_LIMIT',false],
+    [10,'PASS','WITHIN_LIMIT',true], [10,'FAIL','ABOVE_LIMIT',true],
+    [10.0001,'FAIL','ABOVE_LIMIT',true], [10.0001,'PASS','WITHIN_LIMIT',false],
+  ]) { const {snap}=snap3(); const r=snap.trade_gate.hard_rules.results[0]; r.observed=observed; r.result=result; r.reason_code=reason;
+    const failed=h=>h.results.filter(x=>x.result==='FAIL'||x.result==='INVALID_INPUT').map(x=>x.rule);
+    const fs=failed(snap.trade_gate.hard_rules); snap.trade_gate.hard_rules.passed=fs.length===0;
+    if(fs.length===0){ snap.trade_gate.decision='PASS'; snap.trade_gate.status='PASS'; } else { snap.trade_gate.decision='REJECT'; snap.trade_gate.status='NO TRADE — HARD RULE FAILED'; }
+    reseal(snap); assert.equal(validateTccSnapshot(snap).ok,ok,`${observed}/${result}`); }
+});

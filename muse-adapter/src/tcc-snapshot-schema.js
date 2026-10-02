@@ -199,9 +199,13 @@ function validateV3Semantics(s) {
     } else if (id!=='HR-MAX-QTY') {
       if (typeof r.observed!=='number') errs.push(`$.trade_gate.hard_rules.results[${i}].observed: required`);
       else {
+        // HR-BOOK-RISK is rounded to 4 decimals by M3A. Exactly 10.0000 can therefore
+        // represent a production value infinitesimally above the 10% limit; preserve that
+        // one conservative ambiguity instead of contradicting the canonical Gate result.
+        const boundaryAmbiguous=id==='HR-BOOK-RISK' && r.observed===th;
         const pass=op==='<=' ? r.observed<=th : r.observed>=th;
-        if ((r.result==='PASS')!==pass) errs.push(`$.trade_gate.hard_rules.results[${i}].result: inconsistent with observed value`);
-        const expected=pass ? (op==='<='?'WITHIN_LIMIT':'MEETS_MINIMUM') : (op==='<='?'ABOVE_LIMIT':'BELOW_MINIMUM');
+        if (!boundaryAmbiguous && (r.result==='PASS')!==pass) errs.push(`$.trade_gate.hard_rules.results[${i}].result: inconsistent with observed value`);
+        const expected=boundaryAmbiguous ? (r.result==='PASS'?'WITHIN_LIMIT':'ABOVE_LIMIT') : (pass ? (op==='<='?'WITHIN_LIMIT':'MEETS_MINIMUM') : (op==='<='?'ABOVE_LIMIT':'BELOW_MINIMUM'));
         if (r.reason_code!==expected) errs.push(`$.trade_gate.hard_rules.results[${i}].reason_code: inconsistent`);
       }
     } else {
@@ -213,9 +217,17 @@ function validateV3Semantics(s) {
   }
   if (h.passed !== (failed.length===0)) errs.push('$.trade_gate.hard_rules.passed: inconsistent with results');
   if (failed.length && (s.trade_gate.decision!=='REJECT' || s.trade_gate.status!=='NO TRADE — HARD RULE FAILED')) errs.push('$.trade_gate: hard failure is not reflected in final decision/status');
+  if (!failed.length && s.trade_gate.status==='NO TRADE — HARD RULE FAILED') errs.push('$.trade_gate: hard-failure status without a hard-rule failure');
   const b=s.trade_gate.book_risk;
   if (b?.status==='VALID') {
-    if (b.risk_pct===null || b.risk_basis_points===null || Math.abs(b.risk_pct*100-b.risk_basis_points)>0.0001) errs.push('$.trade_gate.book_risk: VALID percentage/basis-points mismatch');
+    // v30 canonicalBookRisk intentionally uses two representations of the same raw ratio:
+    // risk_pct = round(raw basis points)/100; risk_basis_points = ceil(raw basis points).
+    // Therefore the integer bp value can equal pct*100 or exceed it by exactly one bp.
+    const pctBp=b.risk_pct===null ? NaN : b.risk_pct*100;
+    const roundedPctBp=Math.round(pctBp);
+    const pctIsCanonical=Number.isFinite(pctBp) && Math.abs(pctBp-roundedPctBp)<=1e-7;
+    const delta=b.risk_basis_points-roundedPctBp;
+    if (b.risk_pct===null || b.risk_basis_points===null || !pctIsCanonical || (delta!==0 && delta!==1)) errs.push('$.trade_gate.book_risk: VALID percentage/basis-points mismatch');
   } else if (b && (b.risk_pct!==null || b.risk_basis_points!==null)) errs.push('$.trade_gate.book_risk: non-VALID risk must not carry a value');
   return errs;
 }
