@@ -1,0 +1,43 @@
+{
+  "now": "2026-10-02T15:30:00-05:00",
+  "observation": {
+    "vix": 24.5,
+    "realized_vol_20d_pct": 21.2,
+    "return_5d_pct": -2.1,
+    "breadth_pct": 38
+  },
+  "previous_observation": {
+    "vix": 17.2,
+    "realized_vol_20d_pct": 15.5,
+    "return_5d_pct": 1.2,
+    "breadth_pct": 57
+  },
+  "events": [
+    {
+      "type": "FED",
+      "severity": "HIGH",
+      "provider": "NEWS",
+      "observed_at": "2026-10-02T14:30:00-05:00",
+      "scheduled_at": "2026-10-02T16:00:00-05:00",
+      "title": "Fed speaker",
+      "confidence": 1
+    }
+  ],
+  "forecasts": [
+    {"agent":"ASTRA","target":"SPY_UP_NEXT_SESSION","horizon":"1D","probability":0.72},
+    {"agent":"NYX","target":"SPY_UP_NEXT_SESSION","horizon":"1D","probability":0.31},
+    {"agent":"MUSE","target":"SPY_UP_NEXT_SESSION","horizon":"1D","probability":0.46}
+  ],
+  "quote": {"bid":0.31,"ask":0.36,"quote_age_ms":850,"bid_size":120,"ask_size":95,"order_size":3},
+  "portfolio": {
+    "equity": 10000,
+    "positions": [
+      {"id":"SPY-SPREAD-1","spy_spot":770,"delta_dollars_per_spy_point":12,"gamma_dollars_per_spy_point2":-0.4,"vega_dollars_per_vol_point":-8,"theta_dollars_per_day":15,"max_loss_dollars":450}
+    ]
+  },
+  "stress_scenarios": [
+    {"name":"down_1_vol_up_5","spy_move_pct":-1,"iv_move_points":5,"days_elapsed":0},
+    {"name":"down_2_vol_up_10","spy_move_pct":-2,"iv_move_points":10,"days_elapsed":0}
+  ],
+  "health": {"data_integrity_ok":true,"broker_state_ok":true,"book_risk_pct":8.4,"daily_pnl_pct":-0.8,"critical_feed_age_sec":20,"critical_provider_available":true}
+}
