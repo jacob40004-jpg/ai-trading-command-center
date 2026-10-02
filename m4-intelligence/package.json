@@ -4,10 +4,13 @@
   "private": true,
   "description": "Deterministic research, calibration, stress, disagreement, event, microstructure and Sentinel foundation for SPY Trading OS. No network. No broker writes. Shadow/research only.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "test": "node --test --test-timeout=30000 test/*.test.js",
-    "analyze": "node bin/analyze.mjs"
+    "analyze": "node bin/analyze.mjs",
+    "analyze-record": "node bin/analyze-record.mjs"
   },
   "dependencies": {}
 }

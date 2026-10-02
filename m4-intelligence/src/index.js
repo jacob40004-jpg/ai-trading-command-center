@@ -12,3 +12,4 @@ export * from "./sentinel.js";
 export * from "./evidence.js";
 export * from "./engine.js";
 export * from "./evaluation.js";
+export * from "./tcc-v3-adapter.js";
