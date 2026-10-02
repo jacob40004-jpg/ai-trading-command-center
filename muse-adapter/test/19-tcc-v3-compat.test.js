@@ -61,6 +61,28 @@ test('v3 approved path preserves single-use approval binding and records schema 
   const again=await adapter.analyze(snap,{approval}); assert.equal(again.ok,false); assert.equal(fetchImpl.calls.length,1,'approval reuse must not send');
 });
 
+test('v3 accepts negative natural credit only as the exact integer FAIL produced by v30',()=>{
+  for (const [observed,result,reason,ok] of [
+    [-1,'FAIL','BELOW_MINIMUM',true],
+    [-1,'PASS','MEETS_MINIMUM',false],
+    [-1.5,'FAIL','BELOW_MINIMUM',false],
+    [-1000001,'FAIL','BELOW_MINIMUM',false],
+  ]) {
+    const {snap}=snap3(); const r=snap.trade_gate.hard_rules.results[2];
+    r.observed=observed; r.result=result; r.reason_code=reason;
+    const failed=snap.trade_gate.hard_rules.results.filter(x=>x.result==='FAIL'||x.result==='INVALID_INPUT').map(x=>x.rule);
+    snap.trade_gate.hard_rules.passed=failed.length===0;
+    reseal(snap); assert.equal(validateTccSnapshot(snap).ok,ok,`${observed}/${result}`);
+  }
+});
+
+test('widening the observed envelope does not permit negative book risk or fractional DTE',()=>{
+  { const {snap}=snap3(); const r=snap.trade_gate.hard_rules.results[0]; r.observed=-1; r.result='PASS'; r.reason_code='WITHIN_LIMIT'; reseal(snap); assert.equal(validateTccSnapshot(snap).ok,false); }
+  { const {snap}=snap3(); const r=snap.trade_gate.hard_rules.results[1]; r.observed=-1; r.result='FAIL'; r.reason_code='BELOW_MINIMUM'; reseal(snap); assert.equal(validateTccSnapshot(snap).ok,true,'negative whole-day DTE is valid v30 output'); }
+  { const {snap}=snap3(); const r=snap.trade_gate.hard_rules.results[1]; r.observed=-1.5; r.result='FAIL'; r.reason_code='BELOW_MINIMUM'; reseal(snap); assert.equal(validateTccSnapshot(snap).ok,false); }
+  { const {snap}=snap3(); snap.trade_gate.hard_rules.results[3].observed=-1; reseal(snap); assert.equal(validateTccSnapshot(snap).ok,false,'quantity remains withheld'); }
+});
+
 test('v3 canonical book-risk accepts v30 round/ceil pairs and rejects impossible pairs',()=>{
   const cases=[
     [69.86,6986,true],   // exact / same integer bp

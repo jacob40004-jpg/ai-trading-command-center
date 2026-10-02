@@ -68,7 +68,15 @@ export function preflightV3(record, ctx) {
     let observed = null;
     if (res === 'PASS' || res === 'FAIL') {
       if (id === 'HR-BOOK-RISK') { const pct = isObj(obs) ? own(obs, 'percent_of_equity') : undefined; if (!isNum(pct) || pct < 0) ctx.fatal('v3: HR-BOOK-RISK observed percentage malformed (fail closed)'); observed = r4(pct); }
-      else { if (!Number.isInteger(obs)) ctx.fatal(`v3: ${id} observed value malformed (fail closed)`); observed = id === 'HR-MAX-QTY' ? null : obs; }   // quantity is never exported (existing policy)
+      else {
+        if (!Number.isInteger(obs) || obs < -1000000 || obs > 1000000) ctx.fatal(`v3: ${id} observed value malformed (fail closed)`);
+        // These three rules are exact integer comparisons in v30. Re-derive their outcome before sanitizing so a
+        // negative natural credit can survive only as a genuine FAIL/BELOW_MINIMUM, never as a forged PASS.
+        if (id === 'HR-MAX-QTY' && obs <= 0) ctx.fatal('v3: HR-MAX-QTY observed value malformed (fail closed)');
+        const expectedPass = id === 'HR-MAX-QTY' ? obs <= thr : obs >= thr;
+        if ((res === 'PASS') !== expectedPass) ctx.fatal(`v3: ${id} result inconsistent with observed value (fail closed)`);
+        observed = id === 'HR-MAX-QTY' ? null : obs;
+      }   // quantity is never exported (existing policy)
     }
     if (res === 'FAIL' || res === 'INVALID_INPUT') failing.push(id);
     out.push({ rule: id, result: res, operator: op, threshold: outThr, unit: outUnit, observed, reason_code: reasonCode(res, op) });

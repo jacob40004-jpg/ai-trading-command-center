@@ -122,7 +122,7 @@ const HR_RESULTS = ['PASS', 'FAIL', 'INVALID_INPUT', 'NOT_APPLICABLE'];
 const HR_UNITS = ['PERCENT_OF_EQUITY', 'CALENDAR_DAYS', 'CENTS_PER_SHARE', 'CONTRACTS'];
 const HR_REASONS = ['WITHIN_LIMIT', 'ABOVE_LIMIT', 'MEETS_MINIMUM', 'BELOW_MINIMUM', 'INVALID_INPUT', 'NOT_APPLICABLE'];
 const hardRuleV3 = O({ rule: E(HR_IDS), result: E(HR_RESULTS), operator: E(['<=', '>=']), threshold: N(0, 100000), unit: E(HR_UNITS),
-  observed: NUL(N(0, 1000000, 4)), reason_code: E(HR_REASONS) });
+  observed: NUL(N(-1000000, 1000000, 4)), reason_code: E(HR_REASONS) });
 const hardRulesV3Spec = O({ rules_id: C('tcc-new-proposal-hard-rules'), rules_version: C(1), rules_hash: C('hr1-faf7b17c8eb5788d'), passed: BOOL, results: A(hardRuleV3, 4) });
 const bookRiskV3 = O({ status: E(['VALID', 'UNKNOWN', 'INVALID']), risk_pct: NUL(N(0, 1000000, 4)), risk_basis_points: NUL(I(0, 100000000)) });
 const P2 = TCC_SPEC.props, TG2 = P2.trade_gate.props, PR2 = P2.proposal.of.props, AG2 = P2.agents.props;
@@ -199,6 +199,10 @@ function validateV3Semantics(s) {
     } else if (id!=='HR-MAX-QTY') {
       if (typeof r.observed!=='number') errs.push(`$.trade_gate.hard_rules.results[${i}].observed: required`);
       else {
+        // The shared v3 numeric envelope permits negative values only because v30 natural credit (and, for a
+        // past expiration, calendar DTE) can legitimately be negative. Re-pin each rule's own numeric shape here.
+        if (id==='HR-BOOK-RISK' && r.observed<0) errs.push(`$.trade_gate.hard_rules.results[${i}].observed: book risk cannot be negative`);
+        if ((id==='HR-MIN-DTE' || id==='HR-MIN-CREDIT') && !Number.isInteger(r.observed)) errs.push(`$.trade_gate.hard_rules.results[${i}].observed: must be an integer`);
         // HR-BOOK-RISK is rounded to 4 decimals by M3A. Exactly 10.0000 can therefore
         // represent a production value infinitesimally above the 10% limit; preserve that
         // one conservative ambiguity instead of contradicting the canonical Gate result.

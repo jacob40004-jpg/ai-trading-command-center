@@ -43,6 +43,21 @@ test('C. Gate REJECT and every hard-rule failure survive sanitization', () => {
   assert.deepEqual([by['HR-MIN-CREDIT'].threshold, by['HR-MIN-CREDIT'].unit, Number.isInteger(by['HR-MIN-CREDIT'].observed)], [25, 'CENTS_PER_SHARE', true]);
 });
 
+test('C2. negative natural credit is a legitimate exact integer FAIL and survives sanitization', () => {
+  const g = ok(v3((r, d, gate, H) => { H.results[2].observed = -1; H.results[2].result = 'FAIL'; }));
+  const c = g.snapshot.trade_gate.hard_rules.results[2];
+  assert.deepEqual(c, { rule: 'HR-MIN-CREDIT', result: 'FAIL', operator: '>=', threshold: 25, unit: 'CENTS_PER_SHARE', observed: -1, reason_code: 'BELOW_MINIMUM' });
+  assert.deepEqual(validate(g.snapshot, OUTBOUND_SCHEMA_V3), []);
+});
+
+test('C3. integer hard-rule outcomes are re-derived; negative credit cannot be forged as PASS', () => {
+  refused(v3((r, d, gate, H) => { H.results[2].observed = -1; H.results[2].result = 'PASS'; H.failed = ['HR-BOOK-RISK', 'HR-MIN-DTE']; }), /HR-MIN-CREDIT result inconsistent/);
+  // v30 calendarDte can legitimately be negative for an already-past expiration; that remains an exact FAIL.
+  const dte = ok(v3((r, d, gate, H) => { H.results[1].observed = -1; H.results[1].result = 'FAIL'; }));
+  assert.equal(dte.snapshot.trade_gate.hard_rules.results[1].observed, -1);
+  refused(v3((r, d, gate, H) => { H.results[3].observed = -1; H.results[3].result = 'FAIL'; H.failed.push('HR-MAX-QTY'); }), /HR-MAX-QTY observed value malformed/);
+});
+
 test('D. HR-MAX-QTY PASS survives; the quantity itself is never exported (existing policy)', () => {
   const q = ok(fresh()).snapshot.trade_gate.hard_rules.results[3];
   assert.deepEqual(q, { rule: 'HR-MAX-QTY', result: 'PASS', operator: '<=', threshold: 3, unit: 'CONTRACTS', observed: null, reason_code: 'WITHIN_LIMIT' });

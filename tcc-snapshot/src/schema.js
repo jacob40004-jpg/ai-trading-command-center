@@ -110,7 +110,7 @@ export function validate(v, spec, path = '$', errs = []) {
 // the v3 expected-move basis codes, and hard-rule ids as LUNA veto reasons. No dollar or quantity field exists anywhere.
 import { SCHEMA_VERSION_V3, POLICY_VERSION_V3, ENUMS_V3, HARD_RULES_ID, HARD_RULES_VERSION, HARD_RULES_HASH } from './constants.js';
 const hardRuleOut = O({ rule: E(ENUMS_V3.hardRuleId), result: E(ENUMS_V3.hardRuleResult), operator: E(ENUMS_V3.hardRuleOperator), threshold: N(0, 100000), unit: E(ENUMS_V3.hardRuleUnit),
-  observed: NUL(N(0, 1000000, 4)), reason_code: E(ENUMS_V3.hardRuleReason) });
+  observed: NUL(N(-1000000, 1000000, 4)), reason_code: E(ENUMS_V3.hardRuleReason) });
 const hardRulesV3 = O({ rules_id: C(HARD_RULES_ID), rules_version: C(HARD_RULES_VERSION), rules_hash: C(HARD_RULES_HASH), passed: BOOL, results: A(hardRuleOut, 4) });
 const bookRiskV3 = O({ status: E(ENUMS_V3.bookRiskStatus), risk_pct: NUL(N(0, 1000000, 4)), risk_basis_points: NUL(I(0, 100000000)) });
 const P = OUTBOUND_SCHEMA.props, TG = P.trade_gate.props, PR = P.proposal.of.props, AG = P.agents.props;
