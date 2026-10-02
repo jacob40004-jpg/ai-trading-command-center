@@ -103,3 +103,23 @@ export function validate(v, spec, path = '$', errs = []) {
     default: return bad('unknown spec');
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Outbound schema for snapshots built from a Decision Record schema v3 (TCC BUILD v30). Derived from the schema-2 spec
+// above, which is left untouched. Additions only: trade_gate.context / book_risk / hard_rules, the hard-rule gate status,
+// the v3 expected-move basis codes, and hard-rule ids as LUNA veto reasons. No dollar or quantity field exists anywhere.
+import { SCHEMA_VERSION_V3, POLICY_VERSION_V3, ENUMS_V3, HARD_RULES_ID, HARD_RULES_VERSION, HARD_RULES_HASH } from './constants.js';
+const hardRuleOut = O({ rule: E(ENUMS_V3.hardRuleId), result: E(ENUMS_V3.hardRuleResult), operator: E(ENUMS_V3.hardRuleOperator), threshold: N(0, 100000), unit: E(ENUMS_V3.hardRuleUnit),
+  observed: NUL(N(0, 1000000, 4)), reason_code: E(ENUMS_V3.hardRuleReason) });
+const hardRulesV3 = O({ rules_id: C(HARD_RULES_ID), rules_version: C(HARD_RULES_VERSION), rules_hash: C(HARD_RULES_HASH), passed: BOOL, results: A(hardRuleOut, 4) });
+const bookRiskV3 = O({ status: E(ENUMS_V3.bookRiskStatus), risk_pct: NUL(N(0, 1000000, 4)), risk_basis_points: NUL(I(0, 100000000)) });
+const P = OUTBOUND_SCHEMA.props, TG = P.trade_gate.props, PR = P.proposal.of.props, AG = P.agents.props;
+const wingV3 = O({ ...PR.wings.of.props, expected_move_basis: NUL(E(ENUMS_V3.expectedMoveBasis)) });
+const lunaV3 = O({ ...AG.luna.props, veto_reasons: A(E([...ALL_GATE_LABELS, ...ENUMS_V3.hardRuleId]), 10) });
+export const OUTBOUND_SCHEMA_V3 = deepFreeze(O({
+  ...P, schema_version: C(SCHEMA_VERSION_V3),
+  agents: O({ ...AG, luna: lunaV3 }),
+  trade_gate: O({ ...TG, status: NUL(E(ENUMS_V3.gateStatus)), context: NUL(E(ENUMS_V3.context)), book_risk: NUL(bookRiskV3), hard_rules: NUL(hardRulesV3) }),
+  proposal: NUL(O({ ...PR, wings: A(wingV3, 2) })),
+  sanitization: O({ ...P.sanitization.props, policy: C(POLICY_VERSION_V3) }),
+}));

@@ -3,7 +3,8 @@
 // Deliberately NEVER READ (see the review report): equity, open max loss, open P/L, open-position count, proposed size,
 // quantity, max loss/profit dollars, strikes, greeks, paper-trade id, revenge-trading data, agent weights and learned
 // multipliers, raw gate-check detail text, LUNA veto detail text, the `meta` and `source` fields, mode, and the record id itself.
-import { ENUMS, LABEL_RE, GATE_GROUPS, FRESHNESS_INPUTS, AGENT_LABEL_FROM_SOURCE, SCHEMA, SCHEMA_VERSION, DATA_ORIGIN, SOURCE_DECISION_SCHEMA } from './constants.js';
+import { ENUMS, LABEL_RE, GATE_GROUPS, FRESHNESS_INPUTS, AGENT_LABEL_FROM_SOURCE, SCHEMA, SCHEMA_VERSION, DATA_ORIGIN, SOURCE_DECISION_SCHEMA, SOURCE_DECISION_SCHEMAS, SCHEMA_VERSION_V3, ENUMS_V3 } from './constants.js';
+import { preflightV3 } from './v3.js';
 import { isObj, own, get, num, int, oneOf, bool, label, iso, date, field, text, eventName, cap } from './coerce.js';
 import { sha256Hex, idLetters } from './canonical.js';
 import { MISSING_VOCAB } from './schema.js';
@@ -106,13 +107,13 @@ function solAgent(ctx, d) {
   };
 }
 
-function lunaAgent(ctx, d) {
+function lunaAgent(ctx, d, v3 = null) {
   const l = own(d, 'luna'), p = 'agents.luna';
   if (!isObj(l)) return { risk_level: null, book_risk_level: null, thesis: null, veto: null, veto_reasons: [], open_book_risk_pct: null };
   const reasons = [];
   cap(ctx, `${p}.veto_reasons`, own(l, 'vetoReasons'), 10).forEach((raw, i) => {
     const head = typeof raw === 'string' ? raw.split(': ')[0] : null;           // only the check TITLE; the detail after ": " is never used
-    const lab = gateLabel(head);
+    const lab = v3 && ENUMS_V3.hardRuleId.includes(head) ? head : gateLabel(head);
     if (lab === null) { ctx.nulled.push({ path: `${p}.veto_reasons[${i}]`, reason: 'unlisted_check' }); return; }
     if (!reasons.includes(lab)) reasons.push(lab);
   });
@@ -126,7 +127,7 @@ function lunaAgent(ctx, d) {
   };
 }
 
-function tradeGate(ctx, d) {
+function tradeGate(ctx, d, v3 = null) {
   const g = own(d, 'tradeGate');
   const checks = {};
   for (const [src, { out, titles }] of Object.entries(GATE_GROUPS)) {
@@ -139,24 +140,25 @@ function tradeGate(ctx, d) {
     });
     checks[out] = lists;
   }
-  return { decision: field(ctx, 'trade_gate.decision', own(g, 'decision'), v => oneOf(v, ENUMS.gateDecision)), status: field(ctx, 'trade_gate.status', own(g, 'status'), v => oneOf(v, ENUMS.gateStatus)),
-    review_required: field(ctx, 'trade_gate.review_required', own(g, 'reviewRequired'), bool), checks };
+  return { decision: field(ctx, 'trade_gate.decision', own(g, 'decision'), v => oneOf(v, ENUMS.gateDecision)), status: field(ctx, 'trade_gate.status', own(g, 'status'), v => oneOf(v, v3 ? ENUMS_V3.gateStatus : ENUMS.gateStatus)),
+    review_required: field(ctx, 'trade_gate.review_required', own(g, 'reviewRequired'), bool), checks,
+    ...(v3 ? { context: v3.context, book_risk: v3.book_risk, hard_rules: v3.hard_rules } : {}) };
 }
 
-function proposalOf(ctx, d, spotFallback) {
+function proposalOf(ctx, d, spotFallback, v3 = null) {
   const t = own(d, 'proposedTrade');
   if (!isObj(t)) return null;
   const spot = num(own(t, 'spyAtEntry'), { min: 0.01, max: 10000 }) ?? spotFallback;
   const beRaw = own(t, 'breakeven');
   const beList = typeof beRaw === 'number' ? [beRaw] : isObj(beRaw) ? [own(beRaw, 'put'), own(beRaw, 'call')] : [];
   const breakeven = beList.map((b, i) => field(ctx, `proposal.breakeven_distance_pct[${i}]`, typeof b === 'number' && spot ? (b - spot) / spot * 100 : b, v => num(v, { min: -50, max: 50 }))).filter(v => v !== null);
-  const basisOf = raw => (raw === 'short-leg IV' ? 'SHORT_LEG_IV' : raw === 'unavailable' ? 'UNAVAILABLE' : typeof raw === 'string' && /^weekly ATM expected move \([0-9-]+\) scaled by time$/.test(raw) ? 'WEEKLY_ATM_SCALED' : null);
+  const basisOf = v3 ? (raw => (ENUMS_V3.expectedMoveBasis.includes(raw) ? raw : null)) : raw => (raw === 'short-leg IV' ? 'SHORT_LEG_IV' : raw === 'unavailable' ? 'UNAVAILABLE' : typeof raw === 'string' && /^weekly ATM expected move \([0-9-]+\) scaled by time$/.test(raw) ? 'WEEKLY_ATM_SCALED' : null);
   const wings = cap(ctx, 'proposal.wings', own(t, 'sides'), 2).map((s, i) => ({
     kind: field(ctx, `proposal.wings[${i}].kind`, own(s, 'kind'), v => oneOf(v, ENUMS.legKind)),
     short_delta: field(ctx, `proposal.wings[${i}].short_delta`, own(s, 'shortDelta'), v => num(v, { min: 0, max: 1, dp: 4 })),
     distance_points: field(ctx, `proposal.wings[${i}].distance_points`, own(s, 'distanceFromSpy'), v => num(v, { min: -1000, max: 1000 })),
     expected_move: field(ctx, `proposal.wings[${i}].expected_move`, own(s, 'expectedMove'), v => num(v, { min: 0, max: 1000 })),
-    expected_move_basis: field(ctx, `proposal.wings[${i}].expected_move_basis`, basisOf(own(s, 'expectedMoveBasis')), v => oneOf(v, ENUMS.expectedMoveBasis)),
+    expected_move_basis: field(ctx, `proposal.wings[${i}].expected_move_basis`, basisOf(own(s, 'expectedMoveBasis')), v => oneOf(v, v3 ? ENUMS_V3.expectedMoveBasis : ENUMS.expectedMoveBasis)),
     expected_move_relation: field(ctx, `proposal.wings[${i}].expected_move_relation`, own(s, 'expectedMoveRelation'), v => oneOf(v, ENUMS.expectedMoveRelation)),
   }));
   return {
@@ -199,7 +201,10 @@ export function buildSnapshot(record, ctx, options = {}) {
   if (!isObj(record)) ctx.fatal('input is not an object');
   const d = own(record, 'decision');
   if (!isObj(d)) ctx.fatal('input has no decision object');
-  if (own(record, 'schema') !== SOURCE_DECISION_SCHEMA) ctx.fatal('unsupported Decision Record schema (fail closed)');
+  const srcSchema = own(record, 'schema');
+  if (!SOURCE_DECISION_SCHEMAS.includes(srcSchema)) ctx.fatal('unsupported Decision Record schema (fail closed)');
+  void SOURCE_DECISION_SCHEMA;
+  const v3 = srcSchema === 3 ? preflightV3(record, ctx) : null;     // schema 3: integrity + sensitive scan + hard-rule/book validation, or fatal
   const id = own(record, 'id');
   if (typeof id !== 'string' || !/^DR-[0-9A-Za-z-]{6,40}$/.test(id)) ctx.fatal('missing or malformed record id');
   const created = iso(get(d, 'timing.decision_created_at')) ?? iso(own(d, 'timestamp'));
@@ -264,12 +269,12 @@ export function buildSnapshot(record, ctx, options = {}) {
   });
 
   return {
-    schema: SCHEMA, schema_version: SCHEMA_VERSION, snapshot_id: null, data_origin: DATA_ORIGIN, synthetic: false, created_at: created, symbol: 'SPY',
-    decision_ref: `DRREF-${idLetters(sha256Hex(`tcc-muse-snapshot/v2|${id}`))}`,     // one-way reference to the record id; the id itself is never emitted
+    schema: SCHEMA, schema_version: v3 ? SCHEMA_VERSION_V3 : SCHEMA_VERSION, snapshot_id: null, data_origin: DATA_ORIGIN, synthetic: false, created_at: created, symbol: 'SPY',
+    decision_ref: `DRREF-${idLetters(sha256Hex(`tcc-muse-snapshot/v${v3 ? 3 : 2}|${id}`))}`,     // one-way reference to the record id; the id itself is never emitted
     request: { mode, prompt_version: PV[mode] },
     market, options: options_, events,
-    agents: { astra: directional(ctx, 'astra', d), lyra: directional(ctx, 'lyra', d), atlas: directional(ctx, 'atlas', d), nyx: nyxAgent(ctx, d), sol: solAgent(ctx, d), luna: lunaAgent(ctx, d) },
-    trade_gate: tradeGate(ctx, d), proposal: proposalOf(ctx, d, price), freshness: freshnessOf(ctx, d, created),
+    agents: { astra: directional(ctx, 'astra', d), lyra: directional(ctx, 'lyra', d), atlas: directional(ctx, 'atlas', d), nyx: nyxAgent(ctx, d), sol: solAgent(ctx, d), luna: lunaAgent(ctx, d, v3) },
+    trade_gate: tradeGate(ctx, d, v3), proposal: proposalOf(ctx, d, price, v3), freshness: freshnessOf(ctx, d, created),
     sanitization: null,
   };
 }

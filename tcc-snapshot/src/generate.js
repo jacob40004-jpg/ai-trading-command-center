@@ -1,9 +1,9 @@
 // Orchestrator: build -> identify -> validate against the closed schema -> scan -> enforce limits -> canonicalize -> hash.
 // Any failure returns { ok:false } with NO snapshot. There is no partial output. Pure function: no I/O, no clock, no network.
-import { LIMITS, POLICY_VERSION, GENERATOR_VERSION } from './constants.js';
+import { LIMITS, POLICY_VERSION, POLICY_VERSION_V3, SCHEMA_VERSION_V3, GENERATOR_VERSION } from './constants.js';
 import { makeCtx, BuildError } from './coerce.js';
 import { buildSnapshot } from './build.js';
-import { OUTBOUND_SCHEMA, validate } from './schema.js';
+import { OUTBOUND_SCHEMA, OUTBOUND_SCHEMA_V3, validate } from './schema.js';
 import { scanOutput } from './detect.js';
 import { canonicalJson, sha256Hex, idLetters } from './canonical.js';
 
@@ -37,11 +37,12 @@ export function generateSnapshot(record, options = {}) {
   const ctx = makeCtx(), limits = tighten(options.limits);
   try {
     const snap = buildSnapshot(record, ctx, options);
-    snap.sanitization = { policy: POLICY_VERSION, text_withheld: ctx.withheld.length, values_nulled: ctx.nulled.length, items_capped: ctx.capped.length };
+    const isV3 = snap.schema_version === SCHEMA_VERSION_V3;
+    snap.sanitization = { policy: isV3 ? POLICY_VERSION_V3 : POLICY_VERSION, text_withheld: ctx.withheld.length, values_nulled: ctx.nulled.length, items_capped: ctx.capped.length };
     const { snapshot_id: _omit, ...rest } = snap;
     snap.snapshot_id = `TCC-${idLetters(sha256Hex(canonicalJson(rest)))}`;
 
-    const errors = validate(snap, OUTBOUND_SCHEMA);
+    const errors = validate(snap, isV3 ? OUTBOUND_SCHEMA_V3 : OUTBOUND_SCHEMA);
     if (errors.length) return { ok: false, errors: errors.slice(0, 25) };
     const hits = scanOutput(snap);
     if (hits.length) return { ok: false, errors: hits.slice(0, 25).map(h => `${h.path}: ${h.kind}`) };

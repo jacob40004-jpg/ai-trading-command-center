@@ -1,0 +1,1133 @@
+{
+  "corrections": [],
+  "decision": {
+    "astra": {
+      "confidence": 0,
+      "direction": "NEUTRAL",
+      "evidence": [
+        {
+          "cat": "DATA",
+          "key": "sma20",
+          "level": null,
+          "s": -1,
+          "t": "Below 20-day average (765.06)",
+          "w": 1
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": -1,
+          "t": "20-day average falling (-0.22 over 5 sessions)",
+          "w": 1
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 1,
+          "t": "20-day above 50-day (762.74)",
+          "w": 1
+        },
+        {
+          "cat": "DATA",
+          "key": "vwap",
+          "level": null,
+          "s": 1,
+          "t": "Holding above VWAP 762.66",
+          "w": 0.75
+        },
+        {
+          "cat": "DATA",
+          "key": "roc5",
+          "level": null,
+          "s": -1,
+          "t": "5-day momentum -0.67%",
+          "w": 0.75
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Daily RSI 48: neutral",
+          "w": 0.25
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "At 60% of the 20-day range (749.60–775.14)",
+          "w": 0.25
+        },
+        {
+          "cat": "DATA",
+          "key": "breadth",
+          "level": null,
+          "s": 1,
+          "t": "Equal-weight (RSP) leading SPY by 0.31 pts",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": "st15",
+          "level": null,
+          "s": 1,
+          "t": "Above the 15-min Supertrend (760.72, Twelve Data)",
+          "w": 0.5
+        }
+      ],
+      "freshness": "OUTSIDE_SESSION",
+      "inputs_as_of": {
+        "daily_bars_loaded": {
+          "age_s": 8,
+          "status": "NO_THRESHOLD",
+          "threshold_s": null,
+          "ts": "2026-10-02T00:32:40.285Z"
+        },
+        "intraday_bars_last_complete": {
+          "age_s": 16368,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 600,
+          "ts": "2026-10-01T20:00:00.000Z"
+        },
+        "rsp_quote": {
+          "age_s": 16368,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-01T19:59:59.526Z"
+        },
+        "spy_quote": {
+          "age_s": 13,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-02T00:32:34.791Z"
+        },
+        "tradingview_ratings": {
+          "age_s": 685,
+          "status": "FRESH",
+          "threshold_s": 1800,
+          "ts": "2026-10-02T00:21:22.613Z"
+        },
+        "twelvedata_supertrend": {
+          "age_s": 685,
+          "status": "FRESH",
+          "threshold_s": 1800,
+          "ts": "2026-10-02T00:21:22.613Z"
+        }
+      },
+      "missing": [],
+      "score": 0,
+      "score_meta": {
+        "confidence_type": "MODEL_SCORE",
+        "field": "confidence",
+        "method": "evidence_weight_ratio_v1",
+        "scale_max": 90
+      },
+      "status": "ACTIVE",
+      "thesis": "Structure is mixed: trend signals conflict, no clear direction."
+    },
+    "atlas": {
+      "confidence": 60,
+      "direction": "BEARISH",
+      "evidence": [
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "10-year yield 5.29% (+3bp, 2026-09-30)",
+          "w": 1
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": -1,
+          "t": "10-year at or above 5%: rate pressure on equities",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": -1,
+          "t": "Dollar proxy UUP +0.66%",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": -1,
+          "t": "Oil proxy USO +3.00%",
+          "w": 0.75
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": -0.5,
+          "t": "High-impact release within 24h: Non Farm Payrolls",
+          "w": 1
+        }
+      ],
+      "freshness": "OUTSIDE_SESSION",
+      "inputs_as_of": {
+        "event_calendar": {
+          "age_s": 684,
+          "status": "NO_THRESHOLD",
+          "threshold_s": null,
+          "ts": "2026-10-02T00:21:23.708Z"
+        },
+        "macro_loaded": {
+          "age_s": 680,
+          "status": "FRESH",
+          "threshold_s": 7200,
+          "ts": "2026-10-02T00:21:27.709Z"
+        },
+        "ten_year_series_date": {
+          "date": "2026-09-30",
+          "status": "DATA_DATE"
+        },
+        "uso_quote": {
+          "age_s": 16369,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-01T19:59:59.112Z"
+        },
+        "uup_quote": {
+          "age_s": 16368,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-01T19:59:59.999Z"
+        },
+        "wti_series_date": {
+          "date": null,
+          "status": "UNKNOWN"
+        }
+      },
+      "macroData": {
+        "eventRisk24h": true,
+        "newsTone": null,
+        "proxiesPct": {
+          "TLT": -0.09,
+          "USO": 3,
+          "UUP": 0.66
+        },
+        "tenYear": {
+          "date": "2026-09-30",
+          "prev": 5.26,
+          "v": 5.29
+        },
+        "upcoming": [
+          {
+            "at": "2026-10-02T12:30:00.000Z",
+            "impact": "HIGH",
+            "name": "Non Farm Payrolls"
+          },
+          {
+            "at": "2026-10-02T12:30:00.000Z",
+            "impact": "HIGH",
+            "name": "Unemployment Rate"
+          },
+          {
+            "at": "2026-10-05T14:00:00.000Z",
+            "impact": "HIGH",
+            "name": "ISM Services PMI"
+          },
+          {
+            "at": "2026-10-07T18:00:00.000Z",
+            "impact": "HIGH",
+            "name": "FOMC Minutes"
+          },
+          {
+            "at": "2026-10-08T12:30:00.000Z",
+            "impact": "MEDIUM",
+            "name": "Initial Jobless Claims"
+          }
+        ],
+        "wti": null
+      },
+      "missing": [
+        "news"
+      ],
+      "score": -2.25,
+      "score_meta": {
+        "confidence_type": "MODEL_SCORE",
+        "field": "confidence",
+        "method": "evidence_weight_ratio_v1",
+        "scale_max": 60
+      },
+      "status": "ACTIVE",
+      "thesis": "Event risk: Non Farm Payrolls within 24 hours."
+    },
+    "id": "DR-20990101-120000-v3a",
+    "luna": {
+      "accountContext": "LIVE",
+      "accountLevel": "ELEVATED",
+      "accountRiskPct": 69.86,
+      "bookRisk": {
+        "account_context": "LIVE",
+        "as_of": 1790901157219,
+        "condors": [],
+        "condors_recognized": 0,
+        "cycle_id": "C-REDACTED-1",
+        "equity_cents": 918273645,
+        "loose_long_count": 0,
+        "loose_longs": [],
+        "max_loss_cents": 827364519,
+        "method_version": "canonical-book-risk-1",
+        "reason": null,
+        "risk_basis_points": 6986,
+        "risk_pct": 69.86,
+        "side_exposure_cents": {
+          "call": 41928374,
+          "put": 31928374
+        },
+        "spreads_counted": 4,
+        "status": "VALID",
+        "structures_recognized": 4,
+        "unpaired_short_count": 0
+      },
+      "bookRiskReason": null,
+      "bookRiskStatus": "VALID",
+      "equity": 9182736.45,
+      "freshness": "FRESH",
+      "inputs_as_of": {
+        "account_positions": {
+          "age_s": 9,
+          "status": "FRESH",
+          "threshold_s": 600,
+          "ts": "2026-10-02T00:32:38.756Z"
+        },
+        "realized_pl_history": {
+          "age_s": 9,
+          "status": "FRESH",
+          "threshold_s": 600,
+          "ts": "2026-10-02T00:32:38.756Z"
+        }
+      },
+      "openMaxLoss": 8273645.19,
+      "openPL": -736451.92,
+      "openPositions": 4,
+      "positionRisk": {
+        "accountRiskAfterPct": 74.68,
+        "maxLoss": 645192.83,
+        "pctOfEquity": 4.82
+      },
+      "proposedSize": 7357,
+      "revenge": null,
+      "riskLevel": "ELEVATED",
+      "thesis": "Position risk is elevated.",
+      "veto": "YES",
+      "vetoBasis": "Any failed Trade Gate hard rule, plus the POSITION and ACCOUNT checks that failed. LUNA can add restrictions but can never clear a hard-rule failure.",
+      "vetoReasons": [
+        "HR-BOOK-RISK: LIVE book: 74.7378% of equity > 10.00%",
+        "HR-MIN-DTE: 1 calendar day(s) to 2026-10-02 (minimum 5)",
+        "HR-MIN-CREDIT: natural credit $[REDACTED] < $[REDACTED]"
+      ]
+    },
+    "lyra": {
+      "confidence": 18,
+      "direction": "NEUTRAL",
+      "evidence": [
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Put/call volume 0.92 (2026-10-02, ±$[REDACTED] strikes)",
+          "w": 0.75
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Put/call open interest 1.02",
+          "w": 0.25
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": 1,
+          "t": "Put skew -0.9 vol pts at ±1 expected move",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Volume above open interest at 761C (46,009 vs 1,014)",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Volume above open interest at 759C (14,700 vs 434)",
+          "w": 0.5
+        },
+        {
+          "cat": "DATA",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "ATM implied vol 17.4%, expected move ±$[REDACTED] to 2026-10-02",
+          "w": 0.25
+        }
+      ],
+      "freshness": "OUTSIDE_SESSION",
+      "inputs_as_of": {
+        "options_chain": {
+          "age_s": 0,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 600,
+          "ts": "2026-10-02T00:32:47.886Z"
+        }
+      },
+      "missing": [],
+      "optionsData": {
+        "atmIV": 0.1744,
+        "atmStrike": 765,
+        "expectedMove": 5.09,
+        "expiration": "2026-10-02",
+        "hoursLeft": 19.47,
+        "loadedAt": "2026-10-02T00:32:47.886Z",
+        "maxCallOI": {
+          "oi": 17640,
+          "strike": 775
+        },
+        "maxPutOI": {
+          "oi": 13900,
+          "strike": 755
+        },
+        "putCallOI": 1.02,
+        "putCallVolume": 0.92,
+        "skewVolPts": -0.91,
+        "unusual": [
+          {
+            "oi": 1014,
+            "strike": 761,
+            "type": "call",
+            "vol": 46009
+          },
+          {
+            "oi": 434,
+            "strike": 759,
+            "type": "call",
+            "vol": 14700
+          },
+          {
+            "oi": 2204,
+            "strike": 762,
+            "type": "call",
+            "vol": 53324
+          },
+          {
+            "oi": 3061,
+            "strike": 761,
+            "type": "put",
+            "vol": 69553
+          }
+        ]
+      },
+      "score": 0.5,
+      "score_meta": {
+        "confidence_type": "MODEL_SCORE",
+        "field": "confidence",
+        "method": "evidence_weight_ratio_v1",
+        "scale_max": 60
+      },
+      "status": "ACTIVE",
+      "thesis": "Positioning is balanced; no strong derivatives signal."
+    },
+    "market": {
+      "agentWeights": {
+        "macro": 0.642,
+        "options": 0.624,
+        "scout": 1
+      },
+      "context": {
+        "atr": 6.61,
+        "breadthRSPvsSPY": 0.31,
+        "dayHigh": 765.65,
+        "dayLow": 759,
+        "range20": {
+          "hi": 775.14,
+          "lo": 749.6
+        },
+        "resistance": [
+          766.38,
+          769.2
+        ],
+        "roc5": -0.67,
+        "rsiDaily": 47.66,
+        "sma20": 765.06,
+        "sma50": 762.74,
+        "support": [
+          762.04,
+          759.48
+        ],
+        "trendEfficiency": 0.01,
+        "vwap": 762.66
+      },
+      "expectedMove": {
+        "atmIV": 0.1744,
+        "expiration": "2026-10-02",
+        "value": 5.09
+      },
+      "extendedHours": true,
+      "freshness_inputs": {
+        "spy_quote": {
+          "age_s": 13,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-02T00:32:34.791Z"
+        },
+        "vix": {
+          "age_s": 15467,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-01T20:15:01.317Z"
+        }
+      },
+      "learnedMultipliers": {
+        "macro": 1.07,
+        "options": 1.04,
+        "scout": 1
+      },
+      "quoteTime": "2026-10-02T00:32:34.791Z",
+      "regime": {
+        "base": "RANGE",
+        "event": {
+          "at": "2026-10-02T12:30:00.000Z",
+          "name": "Non Farm Payrolls"
+        },
+        "momentum": "NEGATIVE",
+        "name": "EVENT RISK",
+        "secondary": "RANGE",
+        "trendStrength": 1,
+        "volatility": "NORMAL"
+      },
+      "revengeFlag": null,
+      "sessionDate": "2026-10-01",
+      "spy": 764.96,
+      "spyChangePct": 0.31,
+      "vix": 16.39,
+      "vixChangePct": 0.31
+    },
+    "meta": {
+      "account_context": "LIVE",
+      "note": "Your proposed trade, checked in the Trade Gate. No order is placed by the OS."
+    },
+    "mode": "LIVE",
+    "nyx": {
+      "attack": 80,
+      "couldInvalidate": {
+        "councilInvalidation": "Daily close above 766.38",
+        "strongestPoints": [
+          "Support 762.04 is only $[REDACTED] below (2 touches)",
+          "Failed breakdown: dipped to 759.00, now back above",
+          "Price reclaimed VWAP 762.66"
+        ]
+      },
+      "counter": "Below 20-day average (765.06)",
+      "evidence": [
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": 762.04,
+          "s": 1,
+          "t": "Support 762.04 is only $[REDACTED] below (2 touches)",
+          "w": 20
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": 1,
+          "t": "Failed breakdown: dipped to 759.00, now back above",
+          "w": 20
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": 1,
+          "t": "Price reclaimed VWAP 762.66",
+          "w": 15
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": 1,
+          "t": "Broad participation: RSP leading SPY",
+          "w": 10
+        },
+        {
+          "cat": "ANALYSIS",
+          "key": null,
+          "level": null,
+          "s": 0,
+          "t": "Catalyst inside 72h: Non Farm Payrolls",
+          "w": 15
+        }
+      ],
+      "freshness": "OUTSIDE_SESSION",
+      "inputs_as_of": {
+        "daily_bars_loaded": {
+          "age_s": 8,
+          "status": "NO_THRESHOLD",
+          "threshold_s": null,
+          "ts": "2026-10-02T00:32:40.285Z"
+        },
+        "event_calendar": {
+          "age_s": 684,
+          "status": "NO_THRESHOLD",
+          "threshold_s": null,
+          "ts": "2026-10-02T00:21:23.708Z"
+        },
+        "intraday_bars_last_complete": {
+          "age_s": 16368,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 600,
+          "ts": "2026-10-01T20:00:00.000Z"
+        },
+        "options_chain": {
+          "age_s": 0,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 600,
+          "ts": "2026-10-02T00:32:47.886Z"
+        },
+        "spy_quote": {
+          "age_s": 13,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-02T00:32:34.791Z"
+        },
+        "tradingview_ratings": {
+          "age_s": 685,
+          "status": "FRESH",
+          "threshold_s": 1800,
+          "ts": "2026-10-02T00:21:22.613Z"
+        },
+        "twelvedata_bands": {
+          "age_s": 685,
+          "status": "FRESH",
+          "threshold_s": 1800,
+          "ts": "2026-10-02T00:21:22.613Z"
+        },
+        "vix": {
+          "age_s": 15467,
+          "status": "OUTSIDE_SESSION",
+          "threshold_s": 120,
+          "ts": "2026-10-01T20:15:01.317Z"
+        }
+      },
+      "score_meta": {
+        "confidence_type": "MODEL_SCORE",
+        "field": "attack",
+        "method": "capped_weighted_sum_v1",
+        "scale_max": 100
+      },
+      "status": "ACTIVE",
+      "strongestAttack": "Support 762.04 is only $[REDACTED] below (2 touches)",
+      "target": "BEARISH",
+      "verdict": "Attack succeeds: the thesis is weakened by current evidence."
+    },
+    "proposedTrade": {
+      "breakeven": 757.87,
+      "canonicalExpectedMove": {
+        "atm_strike": 765,
+        "basis": "ATM_STRADDLE_MID",
+        "chain_expiration": "2026-10-02",
+        "chain_time": "2026-10-02T00:32:59.734Z",
+        "expiration": "2026-10-02",
+        "horizon_hours": 19.47,
+        "inputs": {
+          "atm_iv": null,
+          "call_mid": 2.485,
+          "price": 764.96,
+          "put_mid": 2.605
+        },
+        "method_version": "canonical-em-1",
+        "reason": null,
+        "value": 5.09
+      },
+      "credit": 0.13,
+      "creditBasis": "mid",
+      "dte": 1,
+      "entryTimestamp": "2026-10-02T00:32:59.738Z",
+      "expiration": "2026-10-02",
+      "greeks": [
+        {
+          "greeks": {
+            "delta": -0.1659,
+            "gamma": 0.0393,
+            "iv": 0.1749,
+            "theta": -0.56,
+            "vega": 0.0903
+          },
+          "side": "short",
+          "strike": 758,
+          "type": "put"
+        },
+        {
+          "greeks": {
+            "delta": -0.1325,
+            "gamma": 0.0333,
+            "iv": 0.1772,
+            "theta": -0.43,
+            "vega": 0.0777
+          },
+          "side": "long",
+          "strike": 757,
+          "type": "put"
+        }
+      ],
+      "legs": [
+        {
+          "side": "short",
+          "strike": 758,
+          "type": "put"
+        },
+        {
+          "side": "long",
+          "strike": 757,
+          "type": "put"
+        }
+      ],
+      "longStrike": 757,
+      "maxLoss": 645192.83,
+      "maxProfit": 64519.28,
+      "naturalCredit": 0.12,
+      "paperTradeId": null,
+      "qty": 1,
+      "riskReward": 6.69,
+      "shortStrike": 758,
+      "sides": [
+        {
+          "distanceFromSpy": 6.96,
+          "expectedMove": 5.09,
+          "expectedMoveBasis": "ATM_STRADDLE_MID",
+          "expectedMoveRelation": "OUTSIDE EXPECTED MOVE",
+          "kind": "put",
+          "longStrike": 757,
+          "shortDelta": 0.1659,
+          "shortStrike": 758
+        }
+      ],
+      "spyAtEntry": 764.96,
+      "strategy": "PUT CREDIT SPREAD",
+      "structure": "VERTICAL",
+      "width": 1
+    },
+    "sol": {
+      "agreement": {
+        "agree": [
+          "ATLAS"
+        ],
+        "disagree": [
+          "ASTRA",
+          "LYRA"
+        ],
+        "noData": [],
+        "nyxAttack": 80
+      },
+      "band": "Weak / contested",
+      "confidence": 43,
+      "direction": "BEARISH",
+      "finalThesis": "BEARISH — Weak / contested (strength 43)",
+      "freshness": "OUTSIDE_SESSION",
+      "freshness_rule": "worst of ASTRA, LYRA, ATLAS, NYX",
+      "inputs_as_of": {
+        "learning_weights_updated": {
+          "age_s": 4390,
+          "status": "NO_THRESHOLD",
+          "threshold_s": null,
+          "ts": "2026-10-01T23:19:38.287Z"
+        },
+        "synthesis": {
+          "age_s": 0,
+          "status": "SNAPSHOT",
+          "threshold_s": null,
+          "ts": "2026-10-02T00:32:47.886Z"
+        }
+      },
+      "invalidation": "Daily close above 766.38",
+      "keyEvidenceAgainst": [
+        {
+          "agent": "scout",
+          "t": "20-day above 50-day (762.74)",
+          "w": 1
+        },
+        {
+          "agent": "scout",
+          "t": "Holding above VWAP 762.66",
+          "w": 0.75
+        },
+        {
+          "agent": "scout",
+          "t": "Equal-weight (RSP) leading SPY by 0.31 pts",
+          "w": 0.5
+        },
+        {
+          "agent": "scout",
+          "t": "Above the 15-min Supertrend (760.72, Twelve Data)",
+          "w": 0.5
+        },
+        {
+          "agent": "skeptic",
+          "t": "Support 762.04 is only $[REDACTED] below (2 touches)",
+          "w": 2
+        }
+      ],
+      "keyEvidenceFor": [
+        {
+          "agent": "scout",
+          "t": "Below 20-day average (765.06)",
+          "w": 1
+        },
+        {
+          "agent": "scout",
+          "t": "20-day average falling (-0.22 over 5 sessions)",
+          "w": 1
+        },
+        {
+          "agent": "scout",
+          "t": "5-day momentum -0.67%",
+          "w": 0.75
+        },
+        {
+          "agent": "macro",
+          "t": "Oil proxy USO +3.00%",
+          "w": 0.48
+        },
+        {
+          "agent": "macro",
+          "t": "10-year at or above 5%: rate pressure on equities",
+          "w": 0.32
+        }
+      ],
+      "score_meta": {
+        "confidence_type": "MODEL_SCORE",
+        "field": "confidence (council strength)",
+        "method": "council_strength_v1",
+        "scale_max": 100
+      },
+      "tally": {
+        "macro": "BEARISH",
+        "options": "NEUTRAL",
+        "scout": "NEUTRAL",
+        "skeptic": "ATTACK 80",
+        "watcher": "ELEVATED"
+      }
+    },
+    "source": "trade-gate",
+    "timestamp": "2026-10-02T00:32:59.738Z",
+    "timing": {
+      "anchor": {
+        "price": 764.96,
+        "quote_age_s": 13,
+        "rule": "MOVE_ANCHOR = quote_timestamp",
+        "session": "EXTENDED",
+        "stale_threshold_s": 120,
+        "status": "EXTENDED_HOURS",
+        "timestamp": "2026-10-02T00:32:34.791Z"
+      },
+      "data_snapshot_timestamp": "2026-10-02T00:32:47.886Z",
+      "decision_created_at": "2026-10-02T00:32:59.738Z",
+      "quote_session": "EXTENDED",
+      "quote_timestamp": "2026-10-02T00:32:34.791Z",
+      "snapshot_age_at_decision_s": 12,
+      "snapshot_age_status": "FRESH",
+      "snapshot_age_threshold_s": 120
+    },
+    "tradeGate": {
+      "accountContext": "LIVE",
+      "bookRisk": {
+        "account_context": "LIVE",
+        "as_of": 1790901157219,
+        "condors": [],
+        "condors_recognized": 0,
+        "cycle_id": "C-REDACTED-1",
+        "equity_cents": 918273645,
+        "loose_long_count": 0,
+        "loose_longs": [],
+        "max_loss_cents": 827364519,
+        "method_version": "canonical-book-risk-1",
+        "reason": null,
+        "risk_basis_points": 6986,
+        "risk_pct": 69.86,
+        "side_exposure_cents": {
+          "call": 41928374,
+          "put": 31928374
+        },
+        "spreads_counted": 4,
+        "status": "VALID",
+        "structures_recognized": 4,
+        "unpaired_short_count": 0
+      },
+      "checks": {
+        "ACCOUNT": [
+          {
+            "d": "$[REDACTED] covers ~$[REDACTED] collateral",
+            "st": "ok",
+            "t": "Buying power"
+          },
+          {
+            "d": "74.68% of equity at risk after this trade (LIVE book)",
+            "st": "warn",
+            "t": "Risk utilization"
+          },
+          {
+            "d": "42% of book risk would be short puts",
+            "st": "ok",
+            "t": "Concentration"
+          }
+        ],
+        "CONSENSUS": [
+          {
+            "d": "BEARISH (strength 43)",
+            "st": "bad",
+            "t": "Council thesis"
+          },
+          {
+            "d": "Attack 80/100 on the bearish thesis",
+            "st": "warn",
+            "t": "Skeptic"
+          }
+        ],
+        "MARKET": [
+          {
+            "d": "Regime range does not oppose the trade",
+            "st": "ok",
+            "t": "Trend"
+          },
+          {
+            "d": "VIX 16.39: your history below 17 has been negative per contract",
+            "st": "warn",
+            "t": "Volatility"
+          },
+          {
+            "d": "Short strike sits beyond support 762.04",
+            "st": "ok",
+            "t": "Structure"
+          },
+          {
+            "d": "Non Farm Payrolls before expiration (EVENT RISK)",
+            "st": "warn",
+            "t": "Catalyst"
+          }
+        ],
+        "POSITION": [
+          {
+            "d": "4.8% of equity at risk ($[REDACTED])",
+            "st": "ok",
+            "t": "Risk"
+          },
+          {
+            "d": "$[REDACTED] vs max profit $[REDACTED] (6.7 : 1)",
+            "st": "ok",
+            "t": "Max loss"
+          },
+          {
+            "d": "0.8 days to expiration",
+            "st": "ok",
+            "t": "Expiration"
+          },
+          {
+            "d": "$[REDACTED] from SPY, outside the expected move (±$[REDACTED] to 2026-10-02, ATM_STRADDLE_MID), short Δ 0.17",
+            "st": "ok",
+            "t": "Strike distance"
+          }
+        ]
+      },
+      "decision": "REJECT",
+      "hardRules": {
+        "failed": [
+          "HR-BOOK-RISK",
+          "HR-MIN-DTE",
+          "HR-MIN-CREDIT"
+        ],
+        "inputs": {
+          "account_context": "LIVE",
+          "book": {
+            "account_context": "LIVE",
+            "as_of": 1790901157219,
+            "condors": [],
+            "condors_recognized": 0,
+            "cycle_id": "C-REDACTED-1",
+            "equity_cents": 918273645,
+            "loose_long_count": 0,
+            "loose_longs": [],
+            "max_loss_cents": 827364519,
+            "method_version": "canonical-book-risk-1",
+            "reason": null,
+            "risk_basis_points": 6986,
+            "risk_pct": 69.86,
+            "side_exposure_cents": {
+              "call": 41928374,
+              "put": 31928374
+            },
+            "spreads_counted": 4,
+            "status": "VALID",
+            "structures_recognized": 4,
+            "unpaired_short_count": 0
+          },
+          "eval_date_et": "2026-10-01",
+          "eval_time_ms": 1790901179736,
+          "expiration": "2026-10-02",
+          "kind": "NEW_PROPOSAL",
+          "natural_credit_cents": 12,
+          "qty": 1,
+          "qty_present": true,
+          "rules_hash": "hr1-faf7b17c8eb5788d",
+          "rules_id": "tcc-new-proposal-hard-rules",
+          "rules_version": 1,
+          "sides": [
+            {
+              "kind": "put",
+              "long": 757,
+              "short": 758
+            }
+          ],
+          "structure": "VERTICAL"
+        },
+        "passed": false,
+        "results": [
+          {
+            "metric": "whole_book_risk",
+            "observed": {
+              "equity_cents": 918273645,
+              "existing_max_loss_cents": 736451928,
+              "percent_of_equity": 74.7378,
+              "proposed_max_loss_cents": 645192837,
+              "total_max_loss_cents": 551928374
+            },
+            "operator": "<=",
+            "reason": "LIVE book: 74.7378% of equity > 10.00%",
+            "result": "FAIL",
+            "rule_id": "HR-BOOK-RISK",
+            "threshold": 1000,
+            "unit": "basis points of current account equity"
+          },
+          {
+            "metric": "calendar_dte",
+            "observed": 1,
+            "operator": ">=",
+            "reason": "1 calendar day(s) to 2026-10-02 (minimum 5)",
+            "result": "FAIL",
+            "rule_id": "HR-MIN-DTE",
+            "threshold": 5,
+            "unit": "calendar days"
+          },
+          {
+            "metric": "natural_credit",
+            "observed": 12,
+            "operator": ">=",
+            "reason": "natural credit $[REDACTED] < $[REDACTED]",
+            "result": "FAIL",
+            "rule_id": "HR-MIN-CREDIT",
+            "threshold": 25,
+            "unit": "cents per share"
+          },
+          {
+            "metric": "contracts",
+            "observed": 1,
+            "operator": "<=",
+            "reason": "1 contract(s) within the limit of 3",
+            "result": "PASS",
+            "rule_id": "HR-MAX-QTY",
+            "threshold": 3,
+            "unit": "contracts"
+          }
+        ],
+        "rules_hash": "hr1-faf7b17c8eb5788d",
+        "rules_id": "tcc-new-proposal-hard-rules",
+        "rules_version": 1
+      },
+      "note": null,
+      "reasons": [
+        "HARD FAIL · HR-BOOK-RISK: LIVE book: 74.7378% of equity > 10.00%",
+        "HARD FAIL · HR-MIN-DTE: 1 calendar day(s) to 2026-10-02 (minimum 5)",
+        "HARD FAIL · HR-MIN-CREDIT: natural credit $[REDACTED] < $[REDACTED]",
+        "WARN MARKET · Volatility: VIX 16.39: your history below 17 has been negative per contract",
+        "WARN MARKET · Catalyst: Non Farm Payrolls before expiration (EVENT RISK)",
+        "WARN ACCOUNT · Risk utilization: 74.68% of equity at risk after this trade (LIVE book)",
+        "FAIL CONSENSUS · Council thesis: BEARISH (strength 43)",
+        "WARN CONSENSUS · Skeptic: Attack 80/100 on the bearish thesis"
+      ],
+      "reviewRequired": false,
+      "status": "NO TRADE — HARD RULE FAILED"
+    }
+  },
+  "hash": "8e1658008b3329f9",
+  "hash_version": "fnv1a32x2-canonical-json-v1",
+  "id": "DR-20990101-120000-v3a",
+  "mode": "LIVE",
+  "outcome": {
+    "checkpoints": {
+      "m15": {
+        "actual_bar_timestamp": null,
+        "checkpoint_status": "EXTENDED_HOURS",
+        "elapsed_minutes": null,
+        "horizon_label_valid": false,
+        "note": "Anchor is an extended-hours quote; regular-session bars are not used",
+        "price": null,
+        "source_bar": null,
+        "target_timestamp": "2026-10-02T00:47:34.791Z"
+      },
+      "m30": {
+        "actual_bar_timestamp": null,
+        "checkpoint_status": "EXTENDED_HOURS",
+        "elapsed_minutes": null,
+        "horizon_label_valid": false,
+        "note": "Anchor is an extended-hours quote; regular-session bars are not used",
+        "price": null,
+        "source_bar": null,
+        "target_timestamp": "2026-10-02T01:02:34.791Z"
+      },
+      "m60": {
+        "actual_bar_timestamp": null,
+        "checkpoint_status": "EXTENDED_HOURS",
+        "elapsed_minutes": null,
+        "horizon_label_valid": false,
+        "note": "Anchor is an extended-hours quote; regular-session bars are not used",
+        "price": null,
+        "source_bar": null,
+        "target_timestamp": "2026-10-02T01:32:34.791Z"
+      }
+    },
+    "close": {
+      "date": null,
+      "price": null,
+      "status": "PENDING"
+    },
+    "excursion": {
+      "status": "PENDING"
+    },
+    "final": {
+      "status": "PENDING"
+    },
+    "grades": null,
+    "hypothetical": {
+      "status": "PENDING"
+    },
+    "traded": {
+      "status": "PENDING"
+    },
+    "updatedAt": "2026-10-02T00:33:17.542Z"
+  },
+  "schema": 3,
+  "source": "trade-gate",
+  "status": "OPEN",
+  "t": 1790901179738
+}

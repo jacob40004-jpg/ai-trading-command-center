@@ -63,3 +63,48 @@ export const GATE_GROUPS = deepFreeze({
   ACCOUNT: { out: 'risk_budget', titles: ['Buying power', 'Concentration', 'Risk utilization'] },
   CONSENSUS: { out: 'consensus', titles: ['Council thesis', 'Skeptic'] },
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Decision Record schema v3 (TCC BUILD v30, Trade Gate v3). Everything below is ADDITIVE: the schema-2 constants above are
+// unchanged, and schema-2 records keep producing exactly the same schema_version-2 snapshot.
+export const SOURCE_DECISION_SCHEMAS = deepFreeze([2, 3]);    // anything else fails closed
+export const SCHEMA_VERSION_V3 = 3;                            // outbound snapshot version produced from a v3 Decision Record
+export const POLICY_VERSION_V3 = 'tcc-muse-sanitization-2';
+export const SOURCE_HASH_VERSION = 'fnv1a32x2-canonical-json-v1';   // the OS's Decision Record integrity algorithm (verified for v3)
+// The deterministic hard-rule set the v30 Trade Gate evaluates. A record from any other rule id/version fails closed.
+export const HARD_RULES_ID = 'tcc-new-proposal-hard-rules';
+export const HARD_RULES_VERSION = 1;
+// [rule id, source operator, source threshold, source unit, outbound threshold, outbound unit]. Order is the gate's fixed order.
+export const HARD_RULES_TABLE = deepFreeze([
+  ['HR-BOOK-RISK', '<=', 1000, 'basis points of current account equity', 10, 'PERCENT_OF_EQUITY'],
+  ['HR-MIN-DTE', '>=', 5, 'calendar days', 5, 'CALENDAR_DAYS'],
+  ['HR-MIN-CREDIT', '>=', 25, 'cents per share', 25, 'CENTS_PER_SHARE'],
+  ['HR-MAX-QTY', '<=', 3, 'contracts', 3, 'CONTRACTS'],
+]);
+export const ENUMS_V3 = deepFreeze({
+  gateStatus: [...ENUMS.gateStatus, 'NO TRADE — HARD RULE FAILED'],
+  expectedMoveBasis: ['ATM_STRADDLE_MID', 'ATM_IV', 'UNAVAILABLE'],
+  hardRuleId: HARD_RULES_TABLE.map(r => r[0]),
+  hardRuleResult: ['PASS', 'FAIL', 'INVALID_INPUT', 'NOT_APPLICABLE'],
+  hardRuleOperator: ['<=', '>='],
+  hardRuleUnit: HARD_RULES_TABLE.map(r => r[5]),
+  // generated from result + operator only; the record's own reason text is NEVER read (it can carry account values)
+  hardRuleReason: ['WITHIN_LIMIT', 'ABOVE_LIMIT', 'MEETS_MINIMUM', 'BELOW_MINIMUM', 'INVALID_INPUT', 'NOT_APPLICABLE'],
+  bookRiskStatus: ['VALID', 'UNKNOWN', 'INVALID'],
+  context: ['LIVE', 'PAPER'],
+});
+// Paths at which v3 account-dollar / identity keys (the vocabulary lives in detect.js, V3_SENSITIVE_KEYS) may legitimately exist.
+// The builder never reads any of them; the same key anywhere else -> the whole record is refused (fail closed).
+export const V3_SENSITIVE_APPROVED_PATHS = deepFreeze([
+  '$.decision.tradeGate.bookRisk.equity_cents', '$.decision.tradeGate.bookRisk.max_loss_cents', '$.decision.tradeGate.bookRisk.side_exposure_cents',
+  '$.decision.tradeGate.bookRisk.condors[].max_loss_cents',
+  '$.decision.tradeGate.hardRules.inputs.book.equity_cents', '$.decision.tradeGate.hardRules.inputs.book.max_loss_cents',
+  '$.decision.tradeGate.hardRules.inputs.book.side_exposure_cents', '$.decision.tradeGate.hardRules.inputs.book.condors[].max_loss_cents',
+  '$.decision.tradeGate.hardRules.results[].observed.equity_cents', '$.decision.tradeGate.hardRules.results[].observed.existing_max_loss_cents',
+  '$.decision.tradeGate.hardRules.results[].observed.proposed_max_loss_cents', '$.decision.tradeGate.hardRules.results[].observed.total_max_loss_cents',
+  '$.decision.luna.equity', '$.decision.luna.openMaxLoss', '$.decision.luna.openPL', '$.decision.luna.proposedSize', '$.decision.luna.positionRisk.maxLoss',
+  '$.decision.luna.bookRisk.equity_cents', '$.decision.luna.bookRisk.max_loss_cents', '$.decision.luna.bookRisk.side_exposure_cents',
+  '$.decision.luna.bookRisk.condors[].max_loss_cents',
+  '$.decision.proposedTrade.maxLoss', '$.decision.proposedTrade.maxProfit',
+]);
+export const HARD_RULES_HASH = 'hr1-faf7b17c8eb5788d';       // exact rule-set fingerprint of the v30 Trade Gate (pinned: any other set fails closed)

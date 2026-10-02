@@ -1,5 +1,10 @@
 // Defense in depth on the FINISHED outbound object. The builder only copies named fields, so these checks should never
 // fire; they exist so that a future bug cannot turn into a leak. Keys and values are scanned recursively.
+// Schema-v3 INPUT vocabulary: account-dollar / identity key names (snake_case after normalizeKey). Used by v3.js to refuse a
+// record that carries any of them outside the approved paths in constants.js. Frozen so it cannot be narrowed at runtime.
+export const V3_SENSITIVE_KEYS = Object.freeze(['equity', 'equity_cents', 'buying_power', 'balance', 'balances', 'cash', 'margin', 'net_liq', 'open_pl', 'pnl',
+  'realized_pl', 'unrealized_pl', 'max_loss', 'max_loss_cents', 'existing_max_loss_cents', 'proposed_max_loss_cents', 'total_max_loss_cents', 'max_profit',
+  'open_max_loss', 'proposed_size', 'side_exposure_cents', 'collateral', 'account_number', 'account_id', 'broker', 'broker_id', 'robinhood', 'robinhood_id']);
 export function normalizeKey(key) {
   return String(key).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
