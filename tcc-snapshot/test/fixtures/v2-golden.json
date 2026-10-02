@@ -1,0 +1,41 @@
+{
+  "generated_by": "M3A at c72993a (unchanged at 7cb417a), BEFORE the schema-v3 compatibility change",
+  "cases": {
+    "default_adversarial": {
+      "ok": true,
+      "sha256": "1ba099d43861f3598f5da9fa91bac6ae4ace75c19a933762085d911637987165",
+      "bytes": 8158,
+      "snapshot_id": "TCC-idpaglbkobpphbjg"
+    },
+    "general": {
+      "ok": true,
+      "sha256": "e9fab6e22e51aa57786a3a33d10ffac2c682ccde1049f8aa9cd6c49b35993c50",
+      "bytes": 8150,
+      "snapshot_id": "TCC-bepilackpgmcmlkl"
+    },
+    "no_proposal": {
+      "ok": true,
+      "sha256": "412580a6338124e0f1840165286216c96a24503153fd62338cac6ff2146e9d83",
+      "bytes": 7736,
+      "snapshot_id": "TCC-mnilabmoadfeiobb"
+    },
+    "tampered_hash_ignored_in_v2": {
+      "ok": true,
+      "sha256": "1ba099d43861f3598f5da9fa91bac6ae4ace75c19a933762085d911637987165",
+      "bytes": 8158,
+      "snapshot_id": "TCC-idpaglbkobpphbjg"
+    },
+    "gate_null": {
+      "ok": true,
+      "sha256": "201bfb0f2dc1a53be531a51767db51a59836ebd83066e648a2951c1399e89b5a",
+      "bytes": 8065,
+      "snapshot_id": "TCC-lkgmcbheemhhcooc"
+    },
+    "luna_missing": {
+      "ok": true,
+      "sha256": "c40df7e19e367596a6736825e905613737508de4cdd82a99c35725587418ba34",
+      "bytes": 8058,
+      "snapshot_id": "TCC-foiecmcpbciepanp"
+    }
+  }
+}
