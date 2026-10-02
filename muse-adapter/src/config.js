@@ -6,7 +6,7 @@ import { checkModelId } from './allowlist.js';
 
 export const ADAPTER_VERSION = 'muse-adapter-m2-0.1.0';
 // M3B: version of the TCC-snapshot acceptance path, recorded in every TCC audit record (the M2 synthetic path keeps ADAPTER_VERSION).
-export const TCC_PATH_VERSION = 'muse-adapter-m3b-tcc-0.1.0';
+export const TCC_PATH_VERSION = 'muse-adapter-m3b-tcc-0.2.0';
 
 // Environment variables read by this package (nothing else is ever read from the environment).
 export const ENV = Object.freeze({

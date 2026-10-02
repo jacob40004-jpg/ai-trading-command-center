@@ -10,7 +10,7 @@ export { AuditLog, buildAuditRecord } from './audit.js';
 export { Secret, redactText, scrub } from './redact.js';
 // M3B: sanitized TCC snapshots (off unless MUSE_TCC_SNAPSHOTS_ENABLED=1)
 export { TCC_POLICY } from './adapter.js';
-export { isTccProfile, validateTccSnapshot, assessTccFreshness, checkTccSchema, expectedSnapshotId, TCC_LIMITS, TCC_FRESHNESS, TCC_SCHEMA, TCC_SCHEMA_VERSION, TCC_DATA_ORIGIN } from './tcc-snapshot-schema.js';
+export { isTccProfile, validateTccSnapshot, assessTccFreshness, checkTccSchema, expectedSnapshotId, TCC_LIMITS, TCC_FRESHNESS, TCC_SCHEMA, TCC_SCHEMA_VERSION, TCC_SCHEMA_VERSIONS, TCC_DATA_ORIGIN } from './tcc-snapshot-schema.js';
 export { checkTccText, checkTccEventName, TCC_TEMPLATES, TCC_DOLLAR_TEMPLATES, TCC_ACCOUNT_WORD_EXEMPT } from './tcc-text-templates.js';
 export { TCC_PROMPT_VERSIONS, tccSystemPrompt, tccPromptSha256, buildTccMessages } from './prompts.js';
 export { validateTccModelContent, MODEL_JSON_SCHEMA_TCC, TCC_RESPONSE_SCHEMA_VERSION } from './response-schema.js';

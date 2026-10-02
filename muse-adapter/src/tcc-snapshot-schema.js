@@ -1,4 +1,4 @@
-// M3B: the adapter's INDEPENDENT validator for sanitized TCC snapshots (TCC_MUSE_SNAPSHOT, schema_version 2).
+// M3B: the adapter's INDEPENDENT validator for sanitized TCC snapshots (TCC_MUSE_SNAPSHOT, schema_version 2 or 3).
 // The snapshot is untrusted input. Nothing here relies on the M3A generator having sanitized it: the adapter re-checks
 // limits, keys, every string, the closed schema, cross-field consistency, the content hash and freshness itself.
 // This module has no network capability and no import path to one.
@@ -10,9 +10,10 @@ import { canonicalJson, sha256 } from './audit.js';
 import { checkTccText, checkTccEventName, checkTccLabel } from './tcc-text-templates.js';
 
 export const TCC_SCHEMA = 'TCC_MUSE_SNAPSHOT';
-export const TCC_SCHEMA_VERSION = 2;
+export const TCC_SCHEMA_VERSION = 2; // legacy exported constant; v2 remains supported byte-for-byte
+export const TCC_SCHEMA_VERSIONS = Object.freeze([2, 3]);
 export const TCC_DATA_ORIGIN = 'TCC_LOCAL_SANITIZED';
-export const TCC_VALIDATOR_VERSION = 'tcc-snapshot-validator-m3b-1';
+export const TCC_VALIDATOR_VERSION = 'tcc-snapshot-validator-m3b-2';
 // Approved limits (M3B decision 9). The synthetic M2 limits (REQUEST_LIMITS) are unchanged.
 export const TCC_LIMITS = Object.freeze({ maxDepth: 6, maxNodes: 1000, maxStringLength: 240, maxBytes: 24000, maxEstimatedTokens: 6000 });
 // Approved freshness policy (M3B decision 4). Fixed in code: not configurable, so it cannot be loosened.
@@ -25,7 +26,7 @@ export function isTccProfile(input) {
   try {
     if (!isPlainObject(input)) return false;
     const own = k => (Object.hasOwn(input, k) ? input[k] : undefined);
-    return own('schema') === TCC_SCHEMA && own('schema_version') === TCC_SCHEMA_VERSION && own('data_origin') === TCC_DATA_ORIGIN &&
+    return own('schema') === TCC_SCHEMA && TCC_SCHEMA_VERSIONS.includes(own('schema_version')) && own('data_origin') === TCC_DATA_ORIGIN &&
       own('synthetic') === false && typeof own('snapshot_id') === 'string' && /^TCC-[a-p]{16}$/.test(own('snapshot_id'));
   } catch { return false; }
 }
@@ -114,6 +115,28 @@ export const TCC_SPEC = deepFreeze(O({
   sanitization: O({ policy: C('tcc-muse-sanitization-1'), text_withheld: I(0, 1000), values_nulled: I(0, 1000), items_capped: I(0, 1000) }),
 }));
 
+
+// Schema-v3 additions are independently pinned here. This validator does not import or trust M3A's schema.
+const HR_IDS = ['HR-BOOK-RISK', 'HR-MIN-DTE', 'HR-MIN-CREDIT', 'HR-MAX-QTY'];
+const HR_RESULTS = ['PASS', 'FAIL', 'INVALID_INPUT', 'NOT_APPLICABLE'];
+const HR_UNITS = ['PERCENT_OF_EQUITY', 'CALENDAR_DAYS', 'CENTS_PER_SHARE', 'CONTRACTS'];
+const HR_REASONS = ['WITHIN_LIMIT', 'ABOVE_LIMIT', 'MEETS_MINIMUM', 'BELOW_MINIMUM', 'INVALID_INPUT', 'NOT_APPLICABLE'];
+const hardRuleV3 = O({ rule: E(HR_IDS), result: E(HR_RESULTS), operator: E(['<=', '>=']), threshold: N(0, 100000), unit: E(HR_UNITS),
+  observed: NUL(N(0, 1000000, 4)), reason_code: E(HR_REASONS) });
+const hardRulesV3Spec = O({ rules_id: C('tcc-new-proposal-hard-rules'), rules_version: C(1), rules_hash: C('hr1-faf7b17c8eb5788d'), passed: BOOL, results: A(hardRuleV3, 4) });
+const bookRiskV3 = O({ status: E(['VALID', 'UNKNOWN', 'INVALID']), risk_pct: NUL(N(0, 1000000, 4)), risk_basis_points: NUL(I(0, 100000000)) });
+const P2 = TCC_SPEC.props, TG2 = P2.trade_gate.props, PR2 = P2.proposal.of.props, AG2 = P2.agents.props;
+const wingV3 = O({ ...PR2.wings.of.props, expected_move_basis: NUL(E(['ATM_STRADDLE_MID', 'ATM_IV', 'UNAVAILABLE'])) });
+const lunaV3 = O({ ...AG2.luna.props, veto_reasons: A(E([...ALL_GATE, ...HR_IDS]), 10) });
+export const TCC_SPEC_V3 = deepFreeze(O({
+  ...P2, schema_version: C(3),
+  agents: O({ ...AG2, luna: lunaV3 }),
+  trade_gate: O({ ...TG2, status: NUL(E(['CLEAR — ALL CHECKS PASS', 'REVIEW REQUIRED', 'NO TRADE — CONDITIONS CONFLICT', 'NO TRADE — HARD RULE FAILED'])),
+    context: NUL(E(['LIVE', 'PAPER'])), book_risk: NUL(bookRiskV3), hard_rules: NUL(hardRulesV3Spec) }),
+  proposal: NUL(O({ ...PR2, wings: A(wingV3, 2) })),
+  sanitization: O({ policy: C('tcc-muse-sanitization-2'), text_withheld: I(0, 1000), values_nulled: I(0, 1000), items_capped: I(0, 1000) }),
+}));
+
 // Error strings carry paths and kinds only, never values.
 function check(v, spec, path, errs) {
   const bad = why => errs.push(`${path}: ${why}`);
@@ -150,7 +173,52 @@ function check(v, spec, path, errs) {
     default: bad('unknown spec');
   }
 }
-export function checkTccSchema(v) { const errs = []; check(v, TCC_SPEC, '$', errs); return errs; }
+export function checkTccSchema(v) { const errs = []; const spec = v?.schema_version === 3 ? TCC_SPEC_V3 : TCC_SPEC; check(v, spec, '$', errs); return errs; }
+
+
+const V3_RULE_TABLE = Object.freeze([
+  ['HR-BOOK-RISK', '<=', 10, 'PERCENT_OF_EQUITY'],
+  ['HR-MIN-DTE', '>=', 5, 'CALENDAR_DAYS'],
+  ['HR-MIN-CREDIT', '>=', 25, 'CENTS_PER_SHARE'],
+  ['HR-MAX-QTY', '<=', 3, 'CONTRACTS'],
+]);
+function validateV3Semantics(s) {
+  const errs=[]; const g=s.trade_gate, h=g?.hard_rules;
+  if (g?.decision !== null && (g?.context === null || g?.book_risk === null || h === null)) return ['$.trade_gate: a v3 gate decision requires context, canonical book risk and hard rules'];
+  if (h === null) return errs; // closed schema permits a null gate payload only when there is no gate decision
+  if (!h || !Array.isArray(h.results) || h.results.length !== 4) return ['$.trade_gate.hard_rules: exactly four pinned results are required'];
+  const failed=[];
+  for (let i=0;i<4;i++) {
+    const r=h.results[i], [id,op,th,unit]=V3_RULE_TABLE[i];
+    if (r.rule!==id || r.operator!==op || r.threshold!==th || r.unit!==unit) { errs.push(`$.trade_gate.hard_rules.results[${i}]: pinned rule definition mismatch`); continue; }
+    if (id==='HR-MAX-QTY' && r.observed!==null) errs.push(`$.trade_gate.hard_rules.results[${i}].observed: quantity must be withheld`);
+    if (r.result==='INVALID_INPUT' || r.result==='NOT_APPLICABLE') {
+      if (r.observed!==null) errs.push(`$.trade_gate.hard_rules.results[${i}].observed: must be null for ${r.result}`);
+      if (r.reason_code!==r.result) errs.push(`$.trade_gate.hard_rules.results[${i}].reason_code: inconsistent`);
+      if (id==='HR-BOOK-RISK' && r.result==='NOT_APPLICABLE') errs.push(`$.trade_gate.hard_rules.results[${i}].result: book risk cannot be NOT_APPLICABLE`);
+    } else if (id!=='HR-MAX-QTY') {
+      if (typeof r.observed!=='number') errs.push(`$.trade_gate.hard_rules.results[${i}].observed: required`);
+      else {
+        const pass=op==='<=' ? r.observed<=th : r.observed>=th;
+        if ((r.result==='PASS')!==pass) errs.push(`$.trade_gate.hard_rules.results[${i}].result: inconsistent with observed value`);
+        const expected=pass ? (op==='<='?'WITHIN_LIMIT':'MEETS_MINIMUM') : (op==='<='?'ABOVE_LIMIT':'BELOW_MINIMUM');
+        if (r.reason_code!==expected) errs.push(`$.trade_gate.hard_rules.results[${i}].reason_code: inconsistent`);
+      }
+    } else {
+      if (!['PASS','FAIL'].includes(r.result)) errs.push(`$.trade_gate.hard_rules.results[${i}].result: quantity result must be PASS or FAIL`);
+      const expected=r.result==='PASS'?'WITHIN_LIMIT':'ABOVE_LIMIT';
+      if (r.reason_code!==expected) errs.push(`$.trade_gate.hard_rules.results[${i}].reason_code: inconsistent`);
+    }
+    if (r.result==='FAIL' || r.result==='INVALID_INPUT') failed.push(id);
+  }
+  if (h.passed !== (failed.length===0)) errs.push('$.trade_gate.hard_rules.passed: inconsistent with results');
+  if (failed.length && (s.trade_gate.decision!=='REJECT' || s.trade_gate.status!=='NO TRADE — HARD RULE FAILED')) errs.push('$.trade_gate: hard failure is not reflected in final decision/status');
+  const b=s.trade_gate.book_risk;
+  if (b?.status==='VALID') {
+    if (b.risk_pct===null || b.risk_basis_points===null || Math.abs(b.risk_pct*100-b.risk_basis_points)>0.0001) errs.push('$.trade_gate.book_risk: VALID percentage/basis-points mismatch');
+  } else if (b && (b.risk_pct!==null || b.risk_basis_points!==null)) errs.push('$.trade_gate.book_risk: non-VALID risk must not carry a value');
+  return errs;
+}
 
 // snapshot_id is a content address: TCC- + the first 64 bits of SHA-256(canonical snapshot without snapshot_id), hex digits mapped to g-p.
 export const idLetters = hex => hex.slice(0, 16).replace(/[0-9]/g, d => 'ghijklmnop'[d]);
@@ -169,19 +237,22 @@ export function validateTccSnapshot(input, limits = TCC_LIMITS) {
   const bytes = Buffer.byteLength(canonical);
   if (bytes > limits.maxBytes) return fail(ErrorCode.REQUEST_TOO_LARGE, `Snapshot is ${bytes} bytes; the limit is ${limits.maxBytes}. Nothing was truncated.`, { bytes });
   if (Math.ceil(bytes / 4) > limits.maxEstimatedTokens) return fail(ErrorCode.REQUEST_TOO_LARGE, `Snapshot is about ${Math.ceil(bytes / 4)} tokens; the limit is ${limits.maxEstimatedTokens}.`);
-  if (!isTccProfile(input)) return fail(ErrorCode.REAL_DATA_REFUSED, 'Only the approved TCC_MUSE_SNAPSHOT v2 profile is accepted on this path.');
+  if (!isTccProfile(input)) return fail(ErrorCode.REAL_DATA_REFUSED, 'Only the approved TCC_MUSE_SNAPSHOT v2/v3 profiles are accepted on this path.');
 
   const snap = JSON.parse(canonical);   // private copy: nothing below reads the caller's object again
   const badKeys = st.keys.filter(x => isSensitiveKey(x.k));
   if (badKeys.length) return fail(ErrorCode.UNEXPECTED_SENSITIVE_FIELD, `Unexpected sensitive field name(s) at: ${badKeys.slice(0, 5).map(x => x.p).join(', ')}`);
   for (const { p, v } of st.strings) {
-    if (CONTROL_CHARS.test(v) || /[<>]/.test(v) || TCC_DATA_MARKERS.test(v)) return fail(ErrorCode.REQUEST_INVALID, `Disallowed characters or data markers at ${p}.`);
+    // v3 hard-rule operators are structural enum values, not free text. Permit only the two exact values at the exact closed-schema path.
+    const isV3RuleOperator = snap.schema_version === 3 && /^\$\.trade_gate\.hard_rules\.results\[\d+\]\.operator$/.test(p) && (v === '<=' || v === '>=');
+    if (CONTROL_CHARS.test(v) || (!isV3RuleOperator && /[<>]/.test(v)) || TCC_DATA_MARKERS.test(v)) return fail(ErrorCode.REQUEST_INVALID, `Disallowed characters or data markers at ${p}.`);
     const label = findSensitiveValue(v);
     if (label) return fail(ErrorCode.UNEXPECTED_SENSITIVE_FIELD, `Value at ${p} looks like a sensitive identifier or secret (${label}).`);
     const ins = findExecutableInstruction(v);
     if (ins) return fail(ErrorCode.EXECUTABLE_INSTRUCTION_IN_REQUEST, `Text at ${p} reads as an executable trade instruction (${ins}).`);
   }
   const errs = checkTccSchema(snap);
+  if (snap.schema_version === 3 && errs.length === 0) errs.push(...validateV3Semantics(snap));
   if (errs.length) return fail(ErrorCode.REQUEST_INVALID, `Snapshot failed validation: ${errs.slice(0, 8).join('; ')}`, { errors: errs.slice(0, 20) });
   if (snap.created_at !== snap.freshness.decision_created_at) return fail(ErrorCode.REQUEST_INVALID, 'created_at does not match freshness.decision_created_at.');
   if (snap.request.mode !== 'ADVERSARIAL' || snap.request.prompt_version !== TCC_DECLARED_PROMPT_VERSIONS.ADVERSARIAL) {

@@ -233,7 +233,7 @@ export function createMuseAdapter({
     const v = validateTccSnapshot(snapshot);
     if (!v.ok) throw new MuseError(v.code, v.message, v.details ?? {});
     const { snapshot: snap, canonical, sha256: snapSha, bytes, declaredPromptVersion } = v.value;
-    Object.assign(ctx, { snapshot_id: snap.snapshot_id, snapshot_sha256: snapSha, snapshot_bytes: bytes, declared_prompt_version: declaredPromptVersion });
+    Object.assign(ctx, { snapshot_id: snap.snapshot_id, snapshot_sha256: snapSha, snapshot_bytes: bytes, snapshot_schema_version: snap.schema_version, declared_prompt_version: declaredPromptVersion });
     const f = assessTccFreshness(snap, now());
     if (Number.isFinite(f.details?.ageMs ?? f.value?.ageMs)) ctx.freshness_age_s = Math.round((f.details?.ageMs ?? f.value.ageMs) / 1000);
     if (!f.ok) throw new MuseError(f.code, f.message);
@@ -421,7 +421,7 @@ export function createMuseAdapter({
     try {
       const pf = must(preflight(cfg, { allowLoopbackForTests, requireKey: false }));
       if (!cfg.tccSnapshotsEnabled) throw new MuseError(ErrorCode.REAL_DATA_REFUSED, 'TCC snapshots are disabled.');
-      if (!isTccProfile(snapshot)) throw new MuseError(ErrorCode.REAL_DATA_REFUSED, 'Not an approved TCC_MUSE_SNAPSHOT v2.');
+      if (!isTccProfile(snapshot)) throw new MuseError(ErrorCode.REAL_DATA_REFUSED, 'Not an approved TCC_MUSE_SNAPSHOT v2/v3 profile.');
       const b = buildTcc(snapshot, pf, ctx);
       return deepFreeze({ ok: true, endpoint: ctx.endpoint, model: pf.modelId, snapshot_sha256: b.snapSha, snapshot_bytes: ctx.snapshot_bytes,
         payload_sha256: b.payloadSha, payload_bytes: b.payloadBytes, body: JSON.parse(serializeBody(b.body)), freshness_age_s: ctx.freshness_age_s,

@@ -39,7 +39,7 @@ test('profile gate: every single-field deviation from the approved tuple is NOT 
   const base = tccSnapshot();
   assert.equal(isTccProfile(base), true);
   const deviations = [
-    s => { s.schema = 'TCC_MUSE_SNAPSHOT_V3'; }, s => { s.schema_version = 3; }, s => { s.schema_version = '2'; }, s => { s.data_origin = 'TCC_LOCAL'; },
+    s => { s.schema = 'TCC_MUSE_SNAPSHOT_V3'; }, s => { s.schema_version = 4; }, s => { s.schema_version = '2'; }, s => { s.data_origin = 'TCC_LOCAL'; },
     s => { s.data_origin = 'SYNTHETIC_TEST_FIXTURE'; }, s => { s.synthetic = true; }, s => { s.synthetic = 'false'; }, s => { delete s.synthetic; },
     s => { s.snapshot_id = 'TCC-0123456789abcdef'; }, s => { s.snapshot_id = 'SYN-FIXTURE-0001'; }, s => { delete s.schema; },
   ];

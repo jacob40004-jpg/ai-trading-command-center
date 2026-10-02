@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateTccSnapshot, checkTccSchema, checkTccText, checkTccEventName, TCC_TEMPLATES, TCC_DOLLAR_TEMPLATES, TCC_ACCOUNT_WORD_EXEMPT, expectedSnapshotId } from '../src/index.js';
-import { TCC_SPEC } from '../src/tcc-snapshot-schema.js';
+import { TCC_SPEC, TCC_SPEC_V3 } from '../src/tcc-snapshot-schema.js';
 import * as M3A from '../../tcc-snapshot/src/index.js';
 import { genFrom, makeRecord, mutated } from './helpers/tcc.js';
 
@@ -63,6 +63,10 @@ const norm = s => {
 };
 test('PARITY: the adapter\'s closed schema is structurally identical to the M3A outbound schema (keys, kinds, enums, ranges, precision, caps)', () => {
   assert.deepEqual(norm(TCC_SPEC), norm(M3A.OUTBOUND_SCHEMA));
+});
+
+test('PARITY v3: the adapter independently pins the exact M3A v3 outbound shape', () => {
+  assert.deepEqual(norm(TCC_SPEC_V3), norm(M3A.OUTBOUND_SCHEMA_V3));
 });
 
 const RECORDS = {

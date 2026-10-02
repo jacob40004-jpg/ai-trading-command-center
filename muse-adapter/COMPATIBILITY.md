@@ -99,3 +99,8 @@ envelope's `model` and `usage`.
   `usage` (prompt, completion, cached, reasoning tokens). Missing values are recorded as `null`, never estimated.
 - M2.6C historical note: finish_reason `stop`, ~42.6 s latency; token counts were not reliably saved in that evidence.
 - `store: false` remains mandatory and is **not** Zero Data Retention (see README, M3B section).
+
+
+## M3B TCC snapshot schema v3 compatibility
+
+The TCC acceptance path supports the closed `TCC_MUSE_SNAPSHOT` schema versions 2 and 3. Version 2 remains unchanged. Version 3 is accepted only with `tcc-muse-sanitization-2` and the pinned v30 hard-rule vocabulary/rule-set fingerprint. M3B independently validates the v3 closed schema and hard-rule semantics; it does not trust M3A merely because M3A produced the snapshot. Account-dollar values, quantity, raw Decision Records, broker identifiers, and control-plane capabilities remain outside the accepted v3 schema. Unknown future snapshot versions fail closed.
