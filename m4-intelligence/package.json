@@ -17,7 +17,8 @@
     "market-observation": "node bin/market-observation.mjs",
     "forecast-resolve": "node bin/forecast-resolve.mjs",
     "agent-forecast-contract": "node bin/agent-forecast-contract.mjs",
-    "auto-resolve": "node bin/auto-resolve.mjs"
+    "auto-resolve": "node bin/auto-resolve.mjs",
+    "calibration-feedback": "node bin/calibration-feedback.mjs"
   },
   "dependencies": {}
 }
