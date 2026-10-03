@@ -4,6 +4,7 @@ import path from "node:path";
 import { adaptDecisionRecordV3 } from "./tcc-v3-adapter.js";
 import { runResearchCycle } from "./engine.js";
 import { resolveExplicitForecast, validateExplicitForecast } from "./probabilistic.js";
+import { calibrateAgentProbability, extractAgentProbabilitySignals } from "./agent-probability.js";
 
 const HISTORY_VERSION = "m4-history-1";
 const ZERO_HASH = "0".repeat(64);
@@ -315,6 +316,111 @@ export function appendForecastOutcome(dir, { forecast_id, outcome, resolved_at }
   });
 }
 
+
+function agentSignalId(signal) {
+  return sha256({
+    record_id: signal.source_record_id,
+    agent: signal.agent,
+    target: signal.target,
+    horizon: signal.horizon,
+    direction: signal.direction,
+    strength_bucket: signal.strength_bucket,
+    reference_price: signal.reference_price,
+    issued_at: signal.issued_at,
+    resolve_at: signal.resolve_at
+  }).slice(0, 24);
+}
+
+export function captureAgentProbabilitySignals(dir, record, options = {}) {
+  const rid = requireText(record?.id, "record.id");
+  const cycle = readLedger(dir, "cycles").find((x) => x.payload.record_id === rid);
+  if (!cycle) throw new Error(`M4_HISTORY_REFUSED: unknown record_id ${rid}`);
+  const extracted = extractAgentProbabilitySignals(record, options);
+  let appended = 0;
+  const signals = [];
+  for (const signal of extracted.signals) {
+    const id = agentSignalId(signal);
+    const write = appendLedgerEntry(dir, "agent-signals", {
+      dedupe_key: id,
+      recorded_at: signal.issued_at,
+      payload: { signal_id: id, record_id: rid, signal: clone(signal), mode: "SHADOW_RESEARCH_ONLY" }
+    });
+    if (write.appended) appended += 1;
+    signals.push({ signal_id: id, appended: write.appended, signal: clone(signal) });
+  }
+  return { appended, signals, abstentions: extracted.abstentions };
+}
+
+export function loadResolvedAgentSignalHistory(dir) {
+  const outcomes = new Map(readLedger(dir, "agent-signal-outcomes").map((x) => [x.payload.signal_id, x.payload]));
+  return readLedger(dir, "agent-signals").flatMap((x) => {
+    const outcome = outcomes.get(x.payload.signal_id);
+    if (!outcome) return [];
+    return [{ signal: clone(x.payload.signal), outcome: outcome.outcome }];
+  });
+}
+
+export function resolveDueAgentSignals(dir, { as_of = new Date().toISOString(), max_observation_lag_minutes = 240 } = {}) {
+  const asOf = iso(as_of, "as_of");
+  const maxLag = requireFinite(max_observation_lag_minutes, "max_observation_lag_minutes");
+  if (maxLag < 0) throw new RangeError("max_observation_lag_minutes must be >= 0");
+  const cutoff = new Date(asOf).getTime();
+  const maxLagMs = maxLag * 60_000;
+  const resolvedIds = new Set(readLedger(dir, "agent-signal-outcomes").map((x) => x.payload.signal_id));
+  const observations = readLedger(dir, "market-observations").map((x) => x.payload).sort((a, b) => new Date(a.observed_at) - new Date(b.observed_at));
+  const writes = [];
+  const pending = [];
+  for (const entry of readLedger(dir, "agent-signals")) {
+    const id = entry.payload.signal_id;
+    if (resolvedIds.has(id)) continue;
+    const signal = entry.payload.signal;
+    const due = new Date(signal.resolve_at).getTime();
+    if (!Number.isFinite(due)) throw new Error(`M4_HISTORY_INTEGRITY_ERROR: invalid resolve_at for agent signal ${id}`);
+    if (due > cutoff) { pending.push({ signal_id: id, status: "NOT_DUE" }); continue; }
+    const obs = observations.find((o) => o.symbol === "SPY" && new Date(o.observed_at).getTime() >= due && new Date(o.observed_at).getTime() <= Math.min(cutoff, due + maxLagMs));
+    if (!obs) { pending.push({ signal_id: id, status: "AWAITING_OBSERVATION" }); continue; }
+    let outcome;
+    if (signal.target === "SPY_PRICE_ABOVE_REFERENCE_AT") outcome = obs.price > signal.reference_price ? 1 : 0;
+    else if (signal.target === "SPY_PRICE_BELOW_REFERENCE_AT") outcome = obs.price < signal.reference_price ? 1 : 0;
+    else throw new Error(`M4_HISTORY_INTEGRITY_ERROR: unsupported agent signal target ${signal.target}`);
+    const write = appendLedgerEntry(dir, "agent-signal-outcomes", {
+      dedupe_key: id,
+      recorded_at: obs.observed_at,
+      payload: { signal_id: id, record_id: entry.payload.record_id, agent: signal.agent, outcome, resolved_at: obs.observed_at, observed_price: obs.price }
+    });
+    writes.push({ signal_id: id, appended: write.appended, outcome, observed_at: obs.observed_at, observed_price: obs.price });
+  }
+  return { as_of: asOf, resolved: writes, pending };
+}
+
+export function issueCalibratedAgentForecasts(dir, { record_id, minAgentSamples = 30, minBucketSamples = 12 } = {}) {
+  const rid = requireText(record_id, "record_id");
+  const signals = readLedger(dir, "agent-signals").filter((x) => x.payload.record_id === rid);
+  if (!signals.length) throw new Error(`M4_HISTORY_REFUSED: no agent signals for record_id ${rid}`);
+  const history = loadResolvedAgentSignalHistory(dir);
+  const issued = [];
+  const abstentions = [];
+  for (const entry of signals) {
+    const signal = entry.payload.signal;
+    const result = calibrateAgentProbability(signal, history, { minAgentSamples, minBucketSamples });
+    if (result.status !== "FORECAST") { abstentions.push({ signal_id: entry.payload.signal_id, ...result }); continue; }
+    const write = appendExplicitForecast(dir, {
+      record_id: rid,
+      agent: result.agent,
+      target: result.target,
+      horizon: result.horizon,
+      probability: result.probability,
+      reference_price: result.reference_price,
+      issued_at: result.issued_at,
+      resolve_at: result.resolve_at,
+      symbol: result.symbol,
+      provenance: result.provenance
+    });
+    issued.push({ signal_id: entry.payload.signal_id, forecast_id: write.forecast_id, appended: write.appended, probability: result.probability, calibration: result.calibration });
+  }
+  return { record_id: rid, issued, abstentions };
+}
+
 export function appendTradeOutcome(dir, { record_id, pnl, regime = "UNKNOWN", closed_at, mode = "SHADOW" }) {
   const rid = requireText(record_id, "record_id");
   const normalizedMode = requireText(mode, "mode").toUpperCase();
@@ -373,7 +479,7 @@ export function loadSourceHistory(dir) {
 }
 
 export function historySummary(dir) {
-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "source-signals", "source-outcomes", "trade-outcomes"];
+  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
 }
 

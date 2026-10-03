@@ -12,7 +12,11 @@
     "analyze": "node bin/analyze.mjs",
     "analyze-record": "node bin/analyze-record.mjs",
     "record-cycle": "node bin/record-cycle.mjs",
-    "history-outcome": "node bin/history-outcome.mjs"
+    "history-outcome": "node bin/history-outcome.mjs",
+    "forecast-issue": "node bin/forecast-issue.mjs",
+    "market-observation": "node bin/market-observation.mjs",
+    "forecast-resolve": "node bin/forecast-resolve.mjs",
+    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs"
   },
   "dependencies": {}
 }
