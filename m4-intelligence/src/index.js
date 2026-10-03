@@ -20,3 +20,5 @@ export * from "./agent-probability.js";
 export * from "./auto-resolution.js";
 
 export * from "./calibration-feedback.js";
+
+export * from "./shadow-weighting.js";
