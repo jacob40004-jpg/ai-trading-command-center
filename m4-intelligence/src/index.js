@@ -1,5 +1,6 @@
 export * from "./regime.js";
 export * from "./forecast.js";
+export * from "./probabilistic.js";
 export * from "./calibration.js";
 export * from "./disagreement.js";
 export * from "./microstructure.js";

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { adaptDecisionRecordV3 } from "./tcc-v3-adapter.js";
 import { runResearchCycle } from "./engine.js";
+import { resolveExplicitForecast, validateExplicitForecast } from "./probabilistic.js";
 
 const HISTORY_VERSION = "m4-history-1";
 const ZERO_HASH = "0".repeat(64);
@@ -204,6 +205,99 @@ export function persistResearchCycle(dir, { record, adapted, cycle }) {
   };
 }
 
+
+function explicitForecastId(recordId, forecast) {
+  return sha256({
+    record_id: recordId,
+    agent: forecast.agent,
+    target: forecast.target,
+    horizon: forecast.horizon,
+    probability: forecast.probability,
+    symbol: forecast.symbol,
+    reference_price: forecast.reference_price,
+    issued_at: forecast.issued_at,
+    resolve_at: forecast.resolve_at,
+    provenance: forecast.provenance
+  }).slice(0, 24);
+}
+
+export function appendExplicitForecast(dir, { record_id, ...spec }) {
+  const rid = requireText(record_id, "record_id");
+  const cycle = readLedger(dir, "cycles").find((x) => x.payload.record_id === rid);
+  if (!cycle) throw new Error(`M4_HISTORY_REFUSED: unknown record_id ${rid}`);
+  const forecast = validateExplicitForecast(spec);
+  const id = explicitForecastId(rid, forecast);
+  const write = appendLedgerEntry(dir, "forecasts", {
+    dedupe_key: id,
+    recorded_at: forecast.issued_at,
+    payload: {
+      forecast_id: id,
+      record_id: rid,
+      issued_at: forecast.issued_at,
+      forecast: clone(forecast),
+      mode: "SHADOW_RESEARCH_ONLY"
+    }
+  });
+  return { ...write, forecast_id: id };
+}
+
+export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at }) {
+  const sym = requireText(symbol, "symbol").toUpperCase();
+  if (sym !== "SPY") throw new Error("M4_HISTORY_REFUSED: only SPY observations are supported in this phase");
+  const ts = iso(observed_at, "observed_at");
+  const p = requireFinite(price, "price");
+  if (p <= 0) throw new RangeError("price must be > 0");
+  const key = sha256({ symbol: sym, observed_at: ts, price: p }).slice(0, 24);
+  return appendLedgerEntry(dir, "market-observations", {
+    dedupe_key: key,
+    recorded_at: ts,
+    payload: { observation_id: key, symbol: sym, observed_at: ts, price: p }
+  });
+}
+
+function unresolvedForecastEntries(dir) {
+  const resolved = new Set(readLedger(dir, "forecast-outcomes").map((x) => x.payload.forecast_id));
+  return readLedger(dir, "forecasts").filter((x) => !resolved.has(x.payload.forecast_id));
+}
+
+export function resolveDueForecasts(dir, { as_of = new Date().toISOString(), max_observation_lag_minutes = 240 } = {}) {
+  const asOf = iso(as_of, "as_of");
+  const maxLag = requireFinite(max_observation_lag_minutes, "max_observation_lag_minutes");
+  if (maxLag < 0) throw new RangeError("max_observation_lag_minutes must be >= 0");
+  const cutoff = new Date(asOf).getTime();
+  const maxLagMs = maxLag * 60_000;
+  const observations = readLedger(dir, "market-observations").map((x) => x.payload).sort((a, b) => new Date(a.observed_at) - new Date(b.observed_at));
+  const writes = [];
+  const pending = [];
+  for (const issued of unresolvedForecastEntries(dir)) {
+    const forecast = issued.payload.forecast;
+    let validated;
+    try { validated = validateExplicitForecast(forecast); }
+    catch {
+      pending.push({ forecast_id: issued.payload.forecast_id, status: "UNRESOLVABLE_LEGACY_OR_INVALID" });
+      continue;
+    }
+    const due = new Date(validated.resolve_at).getTime();
+    if (due > cutoff) {
+      pending.push({ forecast_id: issued.payload.forecast_id, status: "NOT_DUE" });
+      continue;
+    }
+    const obs = observations.find((o) => o.symbol === validated.symbol && new Date(o.observed_at).getTime() >= due && new Date(o.observed_at).getTime() <= Math.min(cutoff, due + maxLagMs));
+    if (!obs) {
+      pending.push({ forecast_id: issued.payload.forecast_id, status: "AWAITING_OBSERVATION" });
+      continue;
+    }
+    const resolved = resolveExplicitForecast(validated, obs);
+    const write = appendForecastOutcome(dir, {
+      forecast_id: issued.payload.forecast_id,
+      outcome: resolved.outcome,
+      resolved_at: resolved.observed_at
+    });
+    writes.push({ forecast_id: issued.payload.forecast_id, appended: write.appended, ...resolved });
+  }
+  return { as_of: asOf, resolved: writes, pending };
+}
+
 export function appendForecastOutcome(dir, { forecast_id, outcome, resolved_at }) {
   const id = requireText(forecast_id, "forecast_id");
   const forecasts = readLedger(dir, "forecasts");
@@ -279,7 +373,7 @@ export function loadSourceHistory(dir) {
 }
 
 export function historySummary(dir) {
-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
+  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "source-signals", "source-outcomes", "trade-outcomes"];
   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
 }
 
