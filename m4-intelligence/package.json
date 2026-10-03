@@ -10,7 +10,9 @@
   "scripts": {
     "test": "node --test --test-timeout=30000 test/*.test.js",
     "analyze": "node bin/analyze.mjs",
-    "analyze-record": "node bin/analyze-record.mjs"
+    "analyze-record": "node bin/analyze-record.mjs",
+    "record-cycle": "node bin/record-cycle.mjs",
+    "history-outcome": "node bin/history-outcome.mjs"
   },
   "dependencies": {}
 }
