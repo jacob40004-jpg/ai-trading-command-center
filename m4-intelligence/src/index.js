@@ -17,3 +17,4 @@ export * from "./tcc-v3-adapter.js";
 export * from "./history.js";
 
 export * from "./agent-probability.js";
+export * from "./auto-resolution.js";

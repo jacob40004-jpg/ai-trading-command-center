@@ -16,7 +16,8 @@
     "forecast-issue": "node bin/forecast-issue.mjs",
     "market-observation": "node bin/market-observation.mjs",
     "forecast-resolve": "node bin/forecast-resolve.mjs",
-    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs"
+    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs",
+    "auto-resolve": "node bin/auto-resolve.mjs"
   },
   "dependencies": {}
 }

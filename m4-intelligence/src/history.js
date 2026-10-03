@@ -242,17 +242,20 @@ export function appendExplicitForecast(dir, { record_id, ...spec }) {
   return { ...write, forecast_id: id };
 }
 
-export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at }) {
+export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at, source = null, observation_kind = null }) {
   const sym = requireText(symbol, "symbol").toUpperCase();
   if (sym !== "SPY") throw new Error("M4_HISTORY_REFUSED: only SPY observations are supported in this phase");
   const ts = iso(observed_at, "observed_at");
   const p = requireFinite(price, "price");
   if (p <= 0) throw new RangeError("price must be > 0");
   const key = sha256({ symbol: sym, observed_at: ts, price: p }).slice(0, 24);
+  const payload = { observation_id: key, symbol: sym, observed_at: ts, price: p };
+  if (source != null) payload.source = requireText(source, "source");
+  if (observation_kind != null) payload.observation_kind = requireText(observation_kind, "observation_kind");
   return appendLedgerEntry(dir, "market-observations", {
     dedupe_key: key,
     recorded_at: ts,
-    payload: { observation_id: key, symbol: sym, observed_at: ts, price: p }
+    payload
   });
 }
 
@@ -479,7 +482,7 @@ export function loadSourceHistory(dir) {
 }
 
 export function historySummary(dir) {
-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
+  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes", "resolution-runs"];
   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
 }
 
