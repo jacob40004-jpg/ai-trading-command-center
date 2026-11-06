@@ -1,0 +1,56 @@
+SECRET PREFIX RESCAN (git grep -i, tracked files only)
+sk-[A-Za-z0-9]{20} => 0
+AKIA[0-9A-Z]{16} => 0
+ghp_[A-Za-z0-9]{20} => 0
+github_pat_ => 0
+PRIVATE KEY => 3
+xox[baprs]- => 0
+PRIVATE KEY matches (all are detector regexes, not keys):
+muse-adapter/src/detectors.js:113:  /AKIA[0-9A-Z]{16}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\b(api[_-]?key|secret|password|passwd|token|authorization)\s*[:=]/i,
+tcc-snapshot/src/detect.js:27:  ['vendor_key', /\b(?:sk|pk|rk|ghp|xox[bap])[-_][A-Za-z0-9_-]{16,}\b/], ['aws_key', /AKIA[0-9A-Z]{16}/], ['pem', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+tcc-snapshot/src/text.js:23:  /\b(?:sk|pk|rk|ghp|xox[bap])[-_][A-Za-z0-9_-]{16,}\b/, /AKIA[0-9A-Z]{16}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+ORDER PATHWAY (only can_place_orders:false flags + detector patterns):
+m4-intelligence/src/engine.js:51:      can_place_orders: false,
+m4-intelligence/src/shadow-weighting.js:244:      can_place_orders: false
+muse-adapter/src/detectors.js:68:  ['place_order', /\b(place|submit|send|enter|execute|route)\s+(an?|the|this|that)?\s*(limit|market|stop|spread|credit|debit|option|options|trade|order|orders)\b/i],
+META_MODEL_API_KEY uses (env name only, never a value):
+muse-adapter/COMPATIBILITY.md:56:6. Opt-in live smoke harness `scripts/live-smoke.mjs` (SKIPPED unless `MUSE_LIVE_SMOKE=1` and `META_MODEL_API_KEY` are set locally).
+muse-adapter/README.md:19:| `META_MODEL_API_KEY` | Meta Model API credential. Never committed, never logged. Missing -> the adapter reports the integration as unavailable and sends nothing. |
+muse-adapter/README.md:23:Note: Meta's own documentation calls its variable `MODEL_API_KEY`; this project deliberately uses `META_MODEL_API_KEY`.
+muse-adapter/README.md:35:MUSE_LIVE_SMOKE=1 META_MODEL_API_KEY=... node scripts/live-smoke.mjs   # opt-in live call, synthetic fixture only, ONE request
+muse-adapter/scripts/audit-sink.mjs:21:const CONTENT_MARKERS = /SNAPSHOT_DATA|"messages"|"content"\s*:|META_MODEL_API_KEY|Bearer\s|LLM\|/;
+muse-adapter/scripts/live-smoke.mjs:2://   MUSE_LIVE_SMOKE=1 META_MODEL_API_KEY=<key from your own environment> node scripts/live-smoke.mjs
+muse-adapter/scripts/live-smoke.mjs:19:  if (env.MUSE_LIVE_SMOKE !== '1' || !env.META_MODEL_API_KEY) {
+muse-adapter/scripts/live-smoke.mjs:20:    return { status: 'SKIPPED', lines: [], reason: 'Opt-in test: set MUSE_LIVE_SMOKE=1 and META_MODEL_API_KEY in your own local environment. No credential was requested or used, and nothing was sent.' };
+muse-adapter/scripts/live-smoke.mjs:41:  const adapter = createMuseAdapter({ env: { META_MODEL_API_KEY: env.META_MODEL_API_KEY, MUSE_MODEL_ID: modelId }, overrides: { retries: 0, ...adapterOverrides }, fetchImpl: guardedFetch });
+muse-adapter/scripts/live-smoke.mjs:58:    ['no credential in any output', ![lines.join('\n'), auditText, JSON.stringify(r)].some(t => t.includes(env.META_MODEL_API_KEY)), 'scanned logs, audit record and result'],
+muse-adapter/scripts/tcc-live-verify.mjs:7://                                                                    MUSE_TCC_SNAPSHOTS_ENABLED=1 and META_MODEL_API_KEY.
+muse-adapter/scripts/tcc-live-verify.mjs:17:const PASSED_ENV = ['META_MODEL_API_KEY', 'MUSE_MODEL_ID', 'MUSE_TIMEOUT_MS', 'MUSE_MAX_COMPLETION_TOKENS', 'MUSE_REASONING_EFFORT', 'MUSE_TCC_SNAPSHOTS_ENABLED'];
+muse-adapter/scripts/tcc-live-verify.mjs:27:  delete cfgEnv.META_MODEL_API_KEY;
+muse-adapter/src/config.js:13:  API_KEY: 'META_MODEL_API_KEY',
+muse-adapter/test/01-config-model.test.js:14:  const { r, fetchImpl } = await run({ env: { META_MODEL_API_KEY: FAKE_KEY } });
+muse-adapter/test/01-config-model.test.js:70:  const b = resolveConfig({ META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'something-else' });
+muse-adapter/test/01-config-model.test.js:74:  assert.equal(resolveConfig({ META_MODEL_API_KEY: FAKE_KEY }).modelId, undefined); // no built-in default
+muse-adapter/test/01-config-model.test.js:93:  for (const env of [{ MUSE_MODEL_ID: 'muse-spark-1.3' }, { ...ENV_OK, META_MODEL_API_KEY: '' }, { ...ENV_OK, META_MODEL_API_KEY: '   ' }, { ...ENV_OK, META_MODEL_API_KEY: undefined }]) {
+muse-adapter/test/01-config-model.test.js:107:    const { r, fetchImpl } = await run({ env: { ...ENV_OK, META_MODEL_API_KEY: key } });
+muse-adapter/test/08-live-smoke.test.js:10:const ENV = { MUSE_LIVE_SMOKE: '1', META_MODEL_API_KEY: FAKE_KEY };
+muse-adapter/test/08-live-smoke.test.js:15:  for (const env of [{}, { MUSE_LIVE_SMOKE: '1' }, { META_MODEL_API_KEY: FAKE_KEY }]) {
+muse-adapter/test/08-live-smoke.test.js:68:const enabled = process.env.MUSE_LIVE_SMOKE === '1' && !!process.env.META_MODEL_API_KEY;
+muse-adapter/test/08-live-smoke.test.js:69:test('LIVE (synthetic fixture only): one real call to the Meta Model API with muse-spark-1.3', { skip: enabled ? false : 'opt-in: set MUSE_LIVE_SMOKE=1 and META_MODEL_API_KEY in your own environment; skipped by default' }, async () => {
+muse-adapter/test/09-api-compat.test.js:71:  assert.deepEqual(resolveConfig({ META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'muse-spark-1.3', MUSE_REASONING_EFFORT: 'none' }).errors.length, 1);
+muse-adapter/test/09-api-compat.test.js:187:    const pf = preflight(resolveConfig({ META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: id }));
+muse-adapter/test/10-truncation-budget.test.js:170:  const r = await runLiveSmoke({ env: { MUSE_LIVE_SMOKE: '1', META_MODEL_API_KEY: FAKE_KEY }, log: m => log.push(m), fetchImpl: async () => jsonResponse(completionPayload(validResponse())) });
+muse-adapter/test/13-tcc-gates.test.js:144:    [{ env: { ...TCC_ENV, META_MODEL_API_KEY: '' } }, ErrorCode.API_KEY_MISSING],
+muse-adapter/test/16-tcc-audit-sink.test.js:124:      { ...good, failure_reason: 'Bearer abcdef' }, { ...good, failure_reason: '<<<SNAPSHOT_DATA' }, { ...good, failure_reason: 'META_MODEL_API_KEY=x' }]) {
+muse-adapter/test/17-tcc-isolation-script.test.js:42:  const r = dryRun({ snapshot: snap, env: { META_MODEL_API_KEY: FAKE_KEY }, asOfMs: T + 1000 });
+muse-adapter/test/17-tcc-isolation-script.test.js:90:      const r = await run({ snapshot: snap, approvalId: 'APR-0000000000000000', env: { META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'muse-spark-1.3', ...env }, sink, fetchImpl: f });
+muse-adapter/test/17-tcc-isolation-script.test.js:120:    const r = await run({ snapshot: fresh, approvalId: a.approval_id, env: { META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'muse-spark-1.3', MUSE_TCC_SNAPSHOTS_ENABLED: '1', MUSE_LIVE_TCC_REQUEST: '1' }, sink, fetchImpl: stub });
+muse-adapter/test/17-tcc-isolation-script.test.js:123:    const second = await run({ snapshot: fresh, approvalId: a.approval_id, env: { META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'muse-spark-1.3', MUSE_TCC_SNAPSHOTS_ENABLED: '1', MUSE_LIVE_TCC_REQUEST: '1' }, sink, fetchImpl: stub });
+muse-adapter/test/helpers/fixtures.js:10:export const ENV_OK = Object.freeze({ META_MODEL_API_KEY: FAKE_KEY, MUSE_MODEL_ID: 'muse-spark-1.3' });
+tcc-snapshot/scripts/inspect.mjs:21:  ['Muse/Meta endpoint or package', /api\.meta\.ai|dev\.meta\.ai|meta\.ai\b|muse-adapter|META_MODEL_API_KEY|createMuseAdapter|\banalyze\s*\(/i],
+tcc-snapshot/test/07-adapter-compat.test.js:49:  const adapter = createMuseAdapter({ env: { META_MODEL_API_KEY: 'FAKE_TEST_KEY_NOT_A_CREDENTIAL', MUSE_MODEL_ID: 'muse-spark-1.3' }, overrides: { retries: 0 }, fetchImpl: async () => { calls++; return new Response('{}', { status: 500 }); } });
+tcc-snapshot/test/08-isolation.test.js:63:  for (const inject of ["\nexport const leak = () => fetch('https://api.meta.ai/v1/chat/completions');\n", "\nimport { createMuseAdapter } from '../../muse-adapter/src/index.js';\n", "\nimport https from 'node:https';\n", "\nexport const k = process.env.META_MODEL_API_KEY;\n", "\nexport const o = () => 'place_equity_order';\n"]) {
+tcc-snapshot/test/08-isolation.test.js:156:    const a = run([rec], { env: {} }), b = run([rec], { env: { META_MODEL_API_KEY: 'DECOY-KEY-SHOULD-NEVER-APPEAR-1234567890', GITHUB_TOKEN: 'DECOY-TOKEN-1234567890' } });
+MASTER KEY / GOVERNANCE:
+master-key hits: 0
+master hits (files): 0

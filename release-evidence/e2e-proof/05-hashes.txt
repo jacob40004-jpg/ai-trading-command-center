@@ -1,0 +1,11 @@
+c61c7dfe81682ccfd0c3b93d15d8eafade10f32d86066eeb9609b5810c00cb96  release-evidence/e2e-proof/00-source-export.json
+ae51a92b2bda7384e950c5b92f2b31f6febe218a9496f003ec05915d87a4bdbd  release-evidence/e2e-proof/01-record.json
+fe49dcb8a3d98b3cb25fc58a27060a523c060f4e40738abd66e3138f23608d06  release-evidence/e2e-proof/02-snapshot-summary.txt
+7fe809e97a5d7ab3143715635384f1424e7398bb308fc336f203c6d4e5bfd0b0  release-evidence/e2e-proof/02-snapshot.json
+ed4892e43461e106fbed65f86febf43440a657abc797b5d0ff16dbbaab9cebee  release-evidence/e2e-proof/03a-dryrun-asof.txt
+b6d73ab318d91f3985e1256b0a52558c8fbfe6f3f2538aeda2d8fb6f4cba2931  release-evidence/e2e-proof/03b-dryrun-realclock.txt
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  release-evidence/e2e-proof/04-research-cycle-stderr.txt
+498d9114f037d607b601eaa573b83eddf6d8c3ae9a8cc2e16edfbe9cd77ec18f  release-evidence/e2e-proof/04-research-cycle.json
+cd01ecd1a2835c6be195325d9094963fde2835b431a08edf14496e0e12d53878  release-evidence/e2e-proof/05-hashes.txt
+a5e5f0d86b6105a64e11ed8f44dcc983a229c5e304a4b6fcfacc7e9c241ef885  release-evidence/e2e-proof/history/cycles.jsonl
+5b7cc7376edce6adbb2780acbc72d443f38272d81652e78f0c6409fcee28fdc1  release-evidence/e2e-proof/history/source-signals.jsonl

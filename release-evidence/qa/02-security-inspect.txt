@@ -1,0 +1,6 @@
+Modules inspected:   17
+External imports:    node:crypto, node:util
+Only network module: client.js -> https://api.meta.ai/v1/chat/completions
+Dependencies:        none
+
+RESULT: no path to any broker, order tool, Trade Gate, agent, Decision Record, learning engine, Sentinel, or account state.

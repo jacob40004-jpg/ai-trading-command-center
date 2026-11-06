@@ -1,0 +1,11 @@
+{
+  "approved": {
+    "approval_id": "APR-cc1e4a44027e1eff",
+    "snapshot_sha256": "90f5e48c39108afdab5b9971a2ad0c8f657ddc49fa0a7bb825a3ccf7f78b4a3b",
+    "payload_sha256": "97bcdd0cf9c7d37b447299d3fea7f32a84e78b50ba7994adc543e2f59c19412e",
+    "issued_at": "2026-11-06T18:49:35.358Z",
+    "expires_at": "2026-11-06T18:59:35.358Z"
+  },
+  "audit_dir": "/home/codespace/.muse-audit",
+  "note": "Single use. Expires in 10 minutes."
+}

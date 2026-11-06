@@ -1,0 +1,10 @@
+buttons ["orbit","orbit","command","command","orbit","market","positions","agents","scenarios","journal","edge"]
+sections ["command","orbit","market","positions","agents","scenarios","journal","edge"]
+orbit router true
+command router true
+market router true
+positions router true
+agents router true
+scenarios router true
+journal router true
+edge router true

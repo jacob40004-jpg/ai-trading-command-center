@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "error": {
+    "code": "REAL_DATA_REFUSED",
+    "message": "Not an approved TCC_MUSE_SNAPSHOT v2/v3 profile."
+  },
+  "snapshot_sha256": null,
+  "freshness_age_s": null,
+  "network_attempts": 0
+}

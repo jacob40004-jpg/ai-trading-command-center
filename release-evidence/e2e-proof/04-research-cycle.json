@@ -1,0 +1,67 @@
+{
+  "ok": true,
+  "record_id": "DR-20261002-155940-08k",
+  "mode": "SHADOW_RESEARCH_ONLY",
+  "gate_decision": "REJECT",
+  "regime": {
+    "trend": "RANGE",
+    "volatility": "NORMAL",
+    "event_risk": "LOW",
+    "change_point_score": 0,
+    "change_point_detected": false,
+    "research_only": true
+  },
+  "research_readiness": {
+    "ready_for_next_research_stage": false,
+    "live_execution_authorized": false,
+    "checks": {
+      "sample_size": false,
+      "regime_coverage": false,
+      "positive_expectancy": false,
+      "profit_factor": false
+    },
+    "metrics": {
+      "n": 0,
+      "net_pnl": 0,
+      "win_rate": null,
+      "expectancy": null,
+      "avg_win": null,
+      "avg_loss": null,
+      "profit_factor": null,
+      "max_drawdown_dollars": 0
+    },
+    "regime_counts": {}
+  },
+  "sentinel": {
+    "action": "HALT_NEW_TRADES",
+    "reasons": [
+      {
+        "action": "HALT_NEW_TRADES",
+        "reason": "book_risk_limit_exceeded"
+      }
+    ],
+    "broker_write_permitted": false,
+    "auto_execute_permitted": false,
+    "research_only": true
+  },
+  "persistence": {
+    "history_version": "m4-history-1",
+    "history_dir": "../release-evidence/e2e-proof/history",
+    "cycle_appended": true,
+    "forecasts_appended": 0,
+    "source_signals_appended": 4,
+    "cycle_entry_hash": "d571d6a9682daa9afbaacf4b3e2d77bc389e8e64cc2b8dc82a1235e96fbf0066"
+  },
+  "history": {
+    "cycles": 1,
+    "forecasts": 0,
+    "forecast-outcomes": 0,
+    "market-observations": 0,
+    "agent-signals": 0,
+    "agent-signal-outcomes": 0,
+    "source-signals": 4,
+    "source-outcomes": 0,
+    "trade-outcomes": 0,
+    "resolution-runs": 0
+  }
+}

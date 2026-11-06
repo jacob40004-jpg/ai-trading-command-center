@@ -1,0 +1,55 @@
+CLEAN-ROOM NORMAL RUN
+branch core-release-v1 HEAD 1c7a0824face3d1a4b66cf4c5fc4f283a5937d75
+== tcc-gate-v3
+✔ the same shadow-favored trade passes the Gate when it respects every hard rule (control) (0.647844ms)
+ℹ tests 89
+ℹ suites 0
+ℹ pass 89
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2496.911289
+== tcc-snapshot
+✔ P/Q. approved M3B baseline and the published production index.html are unchanged (14.206554ms)
+ℹ tests 109
+ℹ suites 0
+ℹ pass 109
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3226.126969
+== m4-intelligence
+✔ invalid or non-positive live comparison weights fail closed (0.829423ms)
+ℹ tests 65
+ℹ suites 0
+ℹ pass 65
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1998.087737
+== muse-adapter
+✔ v3 HR-BOOK-RISK preserves only the exact 10.0000 rounding ambiguity (45.660536ms)
+ℹ tests 218
+ℹ suites 0
+ℹ pass 217
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 5910.165003
+
+CLEAN-ROOM NO-KEY RUN (env -u META_MODEL_API_KEY, MUSE_TCC_SNAPSHOTS_ENABLED=0, MUSE_LIVE_TCC_REQUEST=0)
+key present in env: 0 (verified by printenv count)
+✔ shadow weighting favors a book-risk-violating trade, but the Gate still rejects it (25.673983ms)
+✔ the same shadow-favored trade passes the Gate when it respects every hard rule (control) (0.671258ms)
+ℹ tests 89
+ℹ suites 0
+ℹ pass 89
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2423.404839

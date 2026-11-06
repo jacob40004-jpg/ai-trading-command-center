@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "error": {
+    "code": "REQUEST_INVALID",
+    "message": "Snapshot failed validation: $.trade_gate.hard_rules.rules_hash: constant mismatch"
+  },
+  "snapshot_sha256": null,
+  "freshness_age_s": null,
+  "network_attempts": 0
+}

@@ -1,0 +1,10 @@
+{
+  "ok": false,
+  "error": {
+    "code": "STALE_SNAPSHOT",
+    "message": "Snapshot is 3019559 s old; the limit is 1800 s. Not sent."
+  },
+  "snapshot_sha256": "08c85e1ca4c19d3d8620d13a9745c61b77f658c97ee5937e00dea7d8fadf0581",
+  "freshness_age_s": 3019559,
+  "network_attempts": 0
+}

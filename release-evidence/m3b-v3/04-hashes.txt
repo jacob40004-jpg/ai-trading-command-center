@@ -1,0 +1,10 @@
+ca947c86fdacb8e868f4d6d5eea4462731012a0ec47144137c89a60c4c0eb60e  release-evidence/m3b-v3/01a-approve.json
+808132f3e95237afa45e8568c3e2074897746ab4783dd8e0a9fe30e0bb07ec67  release-evidence/m3b-v3/01b-live-run.json
+e590f580b28d092914869601b6c61c6f4c494b203bb5a0741b3e1024ce2a3363  release-evidence/m3b-v3/01c-live-run-model-set.json
+90f5e48c39108afdab5b9971a2ad0c8f657ddc49fa0a7bb825a3ccf7f78b4a3b  release-evidence/m3b-v3/02-tampered-snapshot.json
+7b31e165eeaf8f1ab047c16cf541a9dc189510c9f4fb03f2f7bbee79b6b2b669  release-evidence/m3b-v3/02b-tampered-profile.json
+3915b92af9c8e4f33df1131fa81d1aeb4b24fa8896bcc16cb8bf22e8d70c19bc  release-evidence/m3b-v3/03a-tampered-dryrun-asof.txt
+9989c8e9566bb98d50d7c7cc5232d4e7a51c5214e3e641ba439dd91fedf3c2b2  release-evidence/m3b-v3/03b-tampered-profile-dryrun.txt
+01bb1c581efabc578f0259e5be969b57ca1c13f965662f164f30b226367bc797  release-evidence/m3b-v3/03c-tampered-approve.json
+674c3f4deaeabacaab7113cd0bd06a71509ca2a4eaca4f4adc2bc70afac248f6  release-evidence/m3b-v3/03d-tampered-live-run.json
+9ff4827738f575026d166a40d0c09f9725ff6abda62d1290275c604860dd96e4  release-evidence/m3b-v3/04-hashes.txt
