@@ -79,3 +79,36 @@ test('an error mid-pagination fails closed (throws; loadEligibleChain then yield
     { S: { m: { price: P } }, rh: E2.rh, todayET: () => '2026-10-01', diag: () => {}, URL });
   assert.equal(await X.loadEligibleChain(), null);
 });
+
+test('an empty first chain page (no instruments, no `next`) yields no candidates and does not hang', async () => {
+  const b = broker({ from: 500, to: 499 }); // no instruments on the first (only) page for either type
+  // loadChainFor fails closed with No SPY contracts found (a plain-object throw, hence the validator form).
+  await assert.rejects(() => load(b).loadChainFor(EXP), (err) => {
+    assert.match(String(err && err.message || err), /No SPY contracts found/);
+    return true;
+  });
+  // Only the first page is requested for each type: the loop terminates instead of hanging or retrying.
+  assert.deepEqual(byType(b.req, 'call'), [null]);
+  assert.deepEqual(byType(b.req, 'put'), [null]);
+  // The evaluation path must not invent a candidate from the empty response.
+  const E2 = broker({ from: 500, to: 499 });
+  const { X } = loadApp(['SPY_CHAIN', 'n', 'nextCursor', 'addDays', 'dow', 'loadChainFor', 'eligibleExps', 'loadEligibleChain'],
+    { S: { m: { price: P } }, rh: E2.rh, todayET: () => '2026-10-01', diag: () => {}, URL });
+  assert.equal(await X.loadEligibleChain(), null);
+  assert.ok(E2.req.length > 0); // the evaluation path actually attempted a chain before yielding no candidate
+  assert.ok(E2.req.every((r) => r.cursor === null)); // every attempt was a first (only) page
+});
+
+test('a page-2 failure leaves no partial candidate set that can be represented as complete', async () => {
+  const b = broker({ failAt: (n, inp) => inp.cursor === '100' }); // page 1 succeeds with `next`; page 2 errors
+  await assert.rejects(() => load(b).loadChainFor(EXP), /500/);
+  // The fetch stops at the failed page: page 1 plus the failed page 2, and nothing invented after it.
+  assert.deepEqual(byType(b.req, 'call'), [null, '100']);
+  assert.deepEqual(byType(b.req, 'put'), [null, '100']);
+  // The evaluation path must not return the page-1 partial set as a complete chain.
+  const E2 = broker({ failAt: (n, inp) => inp.cursor === '100' });
+  const { X } = loadApp(['SPY_CHAIN', 'n', 'nextCursor', 'addDays', 'dow', 'loadChainFor', 'eligibleExps', 'loadEligibleChain'],
+    { S: { m: { price: P } }, rh: E2.rh, todayET: () => '2026-10-01', diag: () => {}, URL });
+  assert.equal(await X.loadEligibleChain(), null);
+  assert.ok(E2.req.length > 0); // the evaluation path actually attempted a chain before yielding no candidate
+});
