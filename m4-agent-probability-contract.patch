@@ -1,0 +1,457 @@
+diff --git a/m4-intelligence/bin/agent-forecast-contract.mjs b/m4-intelligence/bin/agent-forecast-contract.mjs
+new file mode 100755
+index 0000000..29ce90b
+--- /dev/null
++++ b/m4-intelligence/bin/agent-forecast-contract.mjs
+@@ -0,0 +1,23 @@
++#!/usr/bin/env node
++import fs from "node:fs";
++import { captureAgentProbabilitySignals, historySummary, issueCalibratedAgentForecasts } from "../src/history.js";
++
++const [file, idxRaw = "0", historyDir, resolveAt] = process.argv.slice(2);
++const idx = Number(idxRaw);
++if (!file || !historyDir || !resolveAt) {
++  console.error("usage: node bin/agent-forecast-contract.mjs <decision-record-or-export.json> <record-index> <history-dir> <resolve-at>");
++  process.exit(2);
++}
++if (!Number.isInteger(idx) || idx < 0) {
++  console.error("record-index must be a non-negative integer");
++  process.exit(2);
++}
++const raw = JSON.parse(fs.readFileSync(file, "utf8"));
++const record = Array.isArray(raw.records) ? raw.records[idx] : raw;
++if (!record) {
++  console.error(`record index ${idx} not found`);
++  process.exit(2);
++}
++const capture = captureAgentProbabilitySignals(historyDir, record, { resolve_at: resolveAt });
++const forecasts = issueCalibratedAgentForecasts(historyDir, { record_id: record.id });
++process.stdout.write(JSON.stringify({ ok: true, record_id: record.id, capture, forecasts, history: historySummary(historyDir) }, null, 2) + "\n");
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index 68781c9..6fe72a9 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -15,7 +15,8 @@
+     "history-outcome": "node bin/history-outcome.mjs",
+     "forecast-issue": "node bin/forecast-issue.mjs",
+     "market-observation": "node bin/market-observation.mjs",
+-    "forecast-resolve": "node bin/forecast-resolve.mjs"
++    "forecast-resolve": "node bin/forecast-resolve.mjs",
++    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/agent-probability.js b/m4-intelligence/src/agent-probability.js
+new file mode 100644
+index 0000000..d4cfede
+--- /dev/null
++++ b/m4-intelligence/src/agent-probability.js
+@@ -0,0 +1,166 @@
++import { SUPPORTED_FORECAST_TARGETS } from "./probabilistic.js";
++
++export const AGENT_PROBABILITY_VERSION = "agent-probability-contract-1";
++export const ELIGIBLE_DIRECTIONAL_AGENTS = Object.freeze(["ASTRA", "LYRA", "ATLAS", "SOL"]);
++
++const KEY_BY_AGENT = Object.freeze({ ASTRA: "astra", LYRA: "lyra", ATLAS: "atlas", SOL: "sol" });
++const DIRECTIONS = new Set(["BULLISH", "BEARISH", "NEUTRAL"]);
++
++function requireText(value, name) {
++  if (typeof value !== "string" || !value.trim()) throw new TypeError(`${name} is required`);
++  return value.trim();
++}
++
++function finite(value, name) {
++  const n = Number(value);
++  if (!Number.isFinite(n)) throw new TypeError(`${name} must be finite`);
++  return n;
++}
++
++function iso(value, name) {
++  const d = new Date(value);
++  if (!Number.isFinite(d.getTime())) throw new TypeError(`${name} must be a valid timestamp`);
++  return d.toISOString();
++}
++
++function round(value, digits = 6) {
++  const f = 10 ** digits;
++  return Math.round((value + Number.EPSILON) * f) / f;
++}
++
++export function strengthBucket(strength) {
++  const x = finite(strength, "strength");
++  if (x < 0 || x > 1) throw new RangeError("strength must be between 0 and 1");
++  if (x < 0.25) return "0.00-0.25";
++  if (x < 0.5) return "0.25-0.50";
++  if (x < 0.75) return "0.50-0.75";
++  return "0.75-1.00";
++}
++
++function extractOne(record, agentName, { target, horizon, resolveAt }) {
++  const decision = record?.decision;
++  const key = KEY_BY_AGENT[agentName];
++  const raw = decision?.[key];
++  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
++    return { agent: agentName, abstain: true, reason: "AGENT_OUTPUT_UNAVAILABLE" };
++  }
++  if (String(raw.status ?? "").toUpperCase() === "DATA UNAVAILABLE") {
++    return { agent: agentName, abstain: true, reason: "SOURCE_DATA_UNAVAILABLE" };
++  }
++  const direction = String(raw.direction ?? "").toUpperCase();
++  if (!DIRECTIONS.has(direction)) {
++    return { agent: agentName, abstain: true, reason: "DIRECTION_UNAVAILABLE" };
++  }
++  const meta = raw.score_meta;
++  if (!meta || typeof meta !== "object" || Array.isArray(meta) || meta.confidence_type !== "MODEL_SCORE") {
++    return { agent: agentName, abstain: true, reason: "SCORE_METADATA_UNAVAILABLE" };
++  }
++  const scaleMax = Number(meta.scale_max);
++  const confidence = Number(raw.confidence);
++  if (!Number.isFinite(scaleMax) || scaleMax <= 0 || !Number.isFinite(confidence) || confidence < 0 || confidence > scaleMax) {
++    return { agent: agentName, abstain: true, reason: "SIGNAL_STRENGTH_UNAVAILABLE" };
++  }
++  const referencePrice = Number(decision?.market?.spy);
++  if (!Number.isFinite(referencePrice) || referencePrice <= 0) {
++    return { agent: agentName, abstain: true, reason: "REFERENCE_PRICE_UNAVAILABLE" };
++  }
++  const issuedAt = iso(decision?.timestamp, "decision.timestamp");
++  const resolveAtIso = iso(resolveAt, "resolve_at");
++  if (new Date(resolveAtIso).getTime() <= new Date(issuedAt).getTime()) {
++    throw new Error("M4_AGENT_FORECAST_REFUSED: resolve_at must be after decision timestamp");
++  }
++  const strength = round(confidence / scaleMax, 6);
++  return {
++    contract_version: AGENT_PROBABILITY_VERSION,
++    agent: agentName,
++    target,
++    horizon,
++    symbol: "SPY",
++    direction,
++    strength,
++    strength_bucket: strengthBucket(strength),
++    reference_price: referencePrice,
++    issued_at: issuedAt,
++    resolve_at: resolveAtIso,
++    score_method: typeof meta.method === "string" ? meta.method : null,
++    score_field: typeof meta.field === "string" ? meta.field : null,
++    source_record_id: requireText(record?.id, "record.id"),
++    provenance: "TCC_V3_AGENT_SIGNAL",
++    abstain: false
++  };
++}
++
++export function extractAgentProbabilitySignals(record, {
++  resolve_at,
++  horizon = "NEXT_REGULAR_CLOSE",
++  target = SUPPORTED_FORECAST_TARGETS.SPY_PRICE_ABOVE_REFERENCE_AT
++} = {}) {
++  if (!record || typeof record !== "object" || Array.isArray(record)) throw new TypeError("record must be an object");
++  if (record.schema !== 3) throw new Error("M4_AGENT_FORECAST_REFUSED: schema must equal 3");
++  if (!record.decision || typeof record.decision !== "object" || Array.isArray(record.decision)) throw new Error("M4_AGENT_FORECAST_REFUSED: decision missing");
++  if (!Object.values(SUPPORTED_FORECAST_TARGETS).includes(target)) throw new Error(`M4_AGENT_FORECAST_REFUSED: unsupported target ${target}`);
++  const hz = requireText(horizon, "horizon");
++  if (resolve_at == null) throw new TypeError("resolve_at is required");
++  const signals = [];
++  const abstentions = [];
++  for (const name of ELIGIBLE_DIRECTIONAL_AGENTS) {
++    const x = extractOne(record, name, { target, horizon: hz, resolveAt: resolve_at });
++    if (x.abstain) abstentions.push(x); else signals.push(x);
++  }
++  return { contract_version: AGENT_PROBABILITY_VERSION, signals, abstentions };
++}
++
++export function calibrateAgentProbability(signal, resolvedSignalHistory, {
++  minAgentSamples = 30,
++  minBucketSamples = 12,
++  priorAlpha = 1,
++  priorBeta = 1
++} = {}) {
++  if (!signal || typeof signal !== "object" || signal.abstain) throw new TypeError("signal must be an eligible agent signal");
++  if (!Array.isArray(resolvedSignalHistory)) throw new TypeError("resolvedSignalHistory must be an array");
++  for (const [n, v] of [["minAgentSamples", minAgentSamples], ["minBucketSamples", minBucketSamples]]) {
++    if (!Number.isInteger(v) || v < 1) throw new RangeError(`${n} must be a positive integer`);
++  }
++  for (const [n, v] of [["priorAlpha", priorAlpha], ["priorBeta", priorBeta]]) {
++    if (!Number.isFinite(v) || v <= 0) throw new RangeError(`${n} must be > 0`);
++  }
++  const comparable = resolvedSignalHistory.filter((r) =>
++    r?.signal?.agent === signal.agent &&
++    r?.signal?.target === signal.target &&
++    r?.signal?.horizon === signal.horizon &&
++    (r.outcome === 0 || r.outcome === 1)
++  );
++  if (comparable.length < minAgentSamples) {
++    return { status: "ABSTAIN", reason: "INSUFFICIENT_AGENT_HISTORY", agent: signal.agent, n_agent: comparable.length, n_bucket: 0 };
++  }
++  const bucket = comparable.filter((r) =>
++    r.signal.direction === signal.direction && r.signal.strength_bucket === signal.strength_bucket
++  );
++  if (bucket.length < minBucketSamples) {
++    return { status: "ABSTAIN", reason: "INSUFFICIENT_BUCKET_HISTORY", agent: signal.agent, n_agent: comparable.length, n_bucket: bucket.length };
++  }
++  const yes = bucket.reduce((n, r) => n + Number(r.outcome), 0);
++  const probability = round((yes + priorAlpha) / (bucket.length + priorAlpha + priorBeta), 6);
++  return {
++    status: "FORECAST",
++    agent: signal.agent,
++    target: signal.target,
++    horizon: signal.horizon,
++    probability,
++    reference_price: signal.reference_price,
++    issued_at: signal.issued_at,
++    resolve_at: signal.resolve_at,
++    symbol: signal.symbol,
++    provenance: "EMPIRICAL_AGENT_CALIBRATION_V1",
++    calibration: {
++      method: "beta_binomial_bucket_v1",
++      direction: signal.direction,
++      strength_bucket: signal.strength_bucket,
++      n_agent: comparable.length,
++      n_bucket: bucket.length,
++      observed_above_count: yes,
++      prior_alpha: priorAlpha,
++      prior_beta: priorBeta
++    }
++  };
++}
+diff --git a/m4-intelligence/src/history.js b/m4-intelligence/src/history.js
+index 0c24f70..55b7357 100644
+--- a/m4-intelligence/src/history.js
++++ b/m4-intelligence/src/history.js
+@@ -4,6 +4,7 @@ import path from "node:path";
+ import { adaptDecisionRecordV3 } from "./tcc-v3-adapter.js";
+ import { runResearchCycle } from "./engine.js";
+ import { resolveExplicitForecast, validateExplicitForecast } from "./probabilistic.js";
++import { calibrateAgentProbability, extractAgentProbabilitySignals } from "./agent-probability.js";
+ 
+ const HISTORY_VERSION = "m4-history-1";
+ const ZERO_HASH = "0".repeat(64);
+@@ -315,6 +316,111 @@ export function appendForecastOutcome(dir, { forecast_id, outcome, resolved_at }
+   });
+ }
+ 
++
++function agentSignalId(signal) {
++  return sha256({
++    record_id: signal.source_record_id,
++    agent: signal.agent,
++    target: signal.target,
++    horizon: signal.horizon,
++    direction: signal.direction,
++    strength_bucket: signal.strength_bucket,
++    reference_price: signal.reference_price,
++    issued_at: signal.issued_at,
++    resolve_at: signal.resolve_at
++  }).slice(0, 24);
++}
++
++export function captureAgentProbabilitySignals(dir, record, options = {}) {
++  const rid = requireText(record?.id, "record.id");
++  const cycle = readLedger(dir, "cycles").find((x) => x.payload.record_id === rid);
++  if (!cycle) throw new Error(`M4_HISTORY_REFUSED: unknown record_id ${rid}`);
++  const extracted = extractAgentProbabilitySignals(record, options);
++  let appended = 0;
++  const signals = [];
++  for (const signal of extracted.signals) {
++    const id = agentSignalId(signal);
++    const write = appendLedgerEntry(dir, "agent-signals", {
++      dedupe_key: id,
++      recorded_at: signal.issued_at,
++      payload: { signal_id: id, record_id: rid, signal: clone(signal), mode: "SHADOW_RESEARCH_ONLY" }
++    });
++    if (write.appended) appended += 1;
++    signals.push({ signal_id: id, appended: write.appended, signal: clone(signal) });
++  }
++  return { appended, signals, abstentions: extracted.abstentions };
++}
++
++export function loadResolvedAgentSignalHistory(dir) {
++  const outcomes = new Map(readLedger(dir, "agent-signal-outcomes").map((x) => [x.payload.signal_id, x.payload]));
++  return readLedger(dir, "agent-signals").flatMap((x) => {
++    const outcome = outcomes.get(x.payload.signal_id);
++    if (!outcome) return [];
++    return [{ signal: clone(x.payload.signal), outcome: outcome.outcome }];
++  });
++}
++
++export function resolveDueAgentSignals(dir, { as_of = new Date().toISOString(), max_observation_lag_minutes = 240 } = {}) {
++  const asOf = iso(as_of, "as_of");
++  const maxLag = requireFinite(max_observation_lag_minutes, "max_observation_lag_minutes");
++  if (maxLag < 0) throw new RangeError("max_observation_lag_minutes must be >= 0");
++  const cutoff = new Date(asOf).getTime();
++  const maxLagMs = maxLag * 60_000;
++  const resolvedIds = new Set(readLedger(dir, "agent-signal-outcomes").map((x) => x.payload.signal_id));
++  const observations = readLedger(dir, "market-observations").map((x) => x.payload).sort((a, b) => new Date(a.observed_at) - new Date(b.observed_at));
++  const writes = [];
++  const pending = [];
++  for (const entry of readLedger(dir, "agent-signals")) {
++    const id = entry.payload.signal_id;
++    if (resolvedIds.has(id)) continue;
++    const signal = entry.payload.signal;
++    const due = new Date(signal.resolve_at).getTime();
++    if (!Number.isFinite(due)) throw new Error(`M4_HISTORY_INTEGRITY_ERROR: invalid resolve_at for agent signal ${id}`);
++    if (due > cutoff) { pending.push({ signal_id: id, status: "NOT_DUE" }); continue; }
++    const obs = observations.find((o) => o.symbol === "SPY" && new Date(o.observed_at).getTime() >= due && new Date(o.observed_at).getTime() <= Math.min(cutoff, due + maxLagMs));
++    if (!obs) { pending.push({ signal_id: id, status: "AWAITING_OBSERVATION" }); continue; }
++    let outcome;
++    if (signal.target === "SPY_PRICE_ABOVE_REFERENCE_AT") outcome = obs.price > signal.reference_price ? 1 : 0;
++    else if (signal.target === "SPY_PRICE_BELOW_REFERENCE_AT") outcome = obs.price < signal.reference_price ? 1 : 0;
++    else throw new Error(`M4_HISTORY_INTEGRITY_ERROR: unsupported agent signal target ${signal.target}`);
++    const write = appendLedgerEntry(dir, "agent-signal-outcomes", {
++      dedupe_key: id,
++      recorded_at: obs.observed_at,
++      payload: { signal_id: id, record_id: entry.payload.record_id, agent: signal.agent, outcome, resolved_at: obs.observed_at, observed_price: obs.price }
++    });
++    writes.push({ signal_id: id, appended: write.appended, outcome, observed_at: obs.observed_at, observed_price: obs.price });
++  }
++  return { as_of: asOf, resolved: writes, pending };
++}
++
++export function issueCalibratedAgentForecasts(dir, { record_id, minAgentSamples = 30, minBucketSamples = 12 } = {}) {
++  const rid = requireText(record_id, "record_id");
++  const signals = readLedger(dir, "agent-signals").filter((x) => x.payload.record_id === rid);
++  if (!signals.length) throw new Error(`M4_HISTORY_REFUSED: no agent signals for record_id ${rid}`);
++  const history = loadResolvedAgentSignalHistory(dir);
++  const issued = [];
++  const abstentions = [];
++  for (const entry of signals) {
++    const signal = entry.payload.signal;
++    const result = calibrateAgentProbability(signal, history, { minAgentSamples, minBucketSamples });
++    if (result.status !== "FORECAST") { abstentions.push({ signal_id: entry.payload.signal_id, ...result }); continue; }
++    const write = appendExplicitForecast(dir, {
++      record_id: rid,
++      agent: result.agent,
++      target: result.target,
++      horizon: result.horizon,
++      probability: result.probability,
++      reference_price: result.reference_price,
++      issued_at: result.issued_at,
++      resolve_at: result.resolve_at,
++      symbol: result.symbol,
++      provenance: result.provenance
++    });
++    issued.push({ signal_id: entry.payload.signal_id, forecast_id: write.forecast_id, appended: write.appended, probability: result.probability, calibration: result.calibration });
++  }
++  return { record_id: rid, issued, abstentions };
++}
++
+ export function appendTradeOutcome(dir, { record_id, pnl, regime = "UNKNOWN", closed_at, mode = "SHADOW" }) {
+   const rid = requireText(record_id, "record_id");
+   const normalizedMode = requireText(mode, "mode").toUpperCase();
+@@ -373,7 +479,7 @@ export function loadSourceHistory(dir) {
+ }
+ 
+ export function historySummary(dir) {
+-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "source-signals", "source-outcomes", "trade-outcomes"];
++  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
+   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
+ }
+ 
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index 726ddb6..0cc5691 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -15,3 +15,5 @@ export * from "./engine.js";
+ export * from "./evaluation.js";
+ export * from "./tcc-v3-adapter.js";
+ export * from "./history.js";
++
++export * from "./agent-probability.js";
+diff --git a/m4-intelligence/test/16-agent-probability-contract.test.js b/m4-intelligence/test/16-agent-probability-contract.test.js
+new file mode 100644
+index 0000000..24aab4e
+--- /dev/null
++++ b/m4-intelligence/test/16-agent-probability-contract.test.js
+@@ -0,0 +1,93 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { extractAgentProbabilitySignals, calibrateAgentProbability } from "../src/agent-probability.js";
++import {
++  appendLedgerEntry,
++  appendMarketObservation,
++  captureAgentProbabilitySignals,
++  historySummary,
++  issueCalibratedAgentForecasts,
++  resolveDueAgentSignals,
++  runResearchCycleFromDecisionRecordV3WithHistory
++} from "../src/history.js";
++
++const fixtureUrl = new URL("../../tcc-snapshot/test/fixtures/v3-live-reject.redacted.json", import.meta.url);
++const load = () => JSON.parse(fs.readFileSync(fixtureUrl, "utf8"));
++const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "m4-agent-prob-"));
++const resolveAt = "2026-10-02T20:00:00.000Z";
++
++test("agent probability contract extracts only directional forecasters without fabricating probability", () => {
++  const x = extractAgentProbabilitySignals(load(), { resolve_at: resolveAt });
++  assert.deepEqual(x.signals.map((s) => s.agent), ["ASTRA", "LYRA", "ATLAS", "SOL"]);
++  assert.equal(x.abstentions.length, 0);
++  assert.equal(x.signals[0].reference_price, 764.96);
++  for (const signal of x.signals) {
++    assert.equal(Object.hasOwn(signal, "probability"), false);
++    assert.match(signal.strength_bucket, /^0\./);
++  }
++});
++
++test("cold-start agents abstain instead of converting confidence to probability", () => {
++  const dir = temp();
++  const record = load();
++  runResearchCycleFromDecisionRecordV3WithHistory(record, { history_dir: dir });
++  const captured = captureAgentProbabilitySignals(dir, record, { resolve_at: resolveAt });
++  const issued = issueCalibratedAgentForecasts(dir, { record_id: record.id });
++  assert.equal(captured.appended, 4);
++  assert.equal(issued.issued.length, 0);
++  assert.equal(issued.abstentions.length, 4);
++  assert.equal(issued.abstentions.every((x) => x.reason === "INSUFFICIENT_AGENT_HISTORY"), true);
++  assert.equal(historySummary(dir)["agent-signals"], 4);
++  assert.equal(historySummary(dir).forecasts, 0);
++});
++
++test("agent signals resolve only from due timestamped SPY observations", () => {
++  const dir = temp();
++  const record = load();
++  runResearchCycleFromDecisionRecordV3WithHistory(record, { history_dir: dir });
++  captureAgentProbabilitySignals(dir, record, { resolve_at: resolveAt });
++  appendMarketObservation(dir, { symbol: "SPY", price: 766, observed_at: "2026-10-02T20:01:00.000Z" });
++  const out = resolveDueAgentSignals(dir, { as_of: "2026-10-02T20:02:00.000Z", max_observation_lag_minutes: 5 });
++  assert.equal(out.resolved.length, 4);
++  assert.equal(out.resolved.every((x) => x.outcome === 1), true);
++  assert.equal(historySummary(dir)["agent-signal-outcomes"], 4);
++});
++
++test("empirical bucket calibration produces a probability only after minimum history", () => {
++  const record = load();
++  const signal = extractAgentProbabilitySignals(record, { resolve_at: resolveAt }).signals.find((x) => x.agent === "ATLAS");
++  const history = Array.from({ length: 30 }, (_, i) => ({ signal: { ...signal, source_record_id: `old-${i}` }, outcome: i < 18 ? 1 : 0 }));
++  const result = calibrateAgentProbability(signal, history, { minAgentSamples: 30, minBucketSamples: 12 });
++  assert.equal(result.status, "FORECAST");
++  assert.equal(result.probability, 0.59375);
++  assert.equal(result.calibration.n_bucket, 30);
++});
++
++test("calibrated history can issue an explicit forecast while untrained agents still abstain", () => {
++  const dir = temp();
++  const record = load();
++  runResearchCycleFromDecisionRecordV3WithHistory(record, { history_dir: dir });
++  const current = captureAgentProbabilitySignals(dir, record, { resolve_at: resolveAt });
++  const atlas = current.signals.find((x) => x.signal.agent === "ATLAS").signal;
++  for (let i = 0; i < 30; i += 1) {
++    const id = `atlas-hist-${i}`;
++    appendLedgerEntry(dir, "agent-signals", {
++      dedupe_key: id,
++      recorded_at: `2026-09-${String((i % 28) + 1).padStart(2, "0")}T15:00:00.000Z`,
++      payload: { signal_id: id, record_id: `old-${i}`, signal: { ...atlas, source_record_id: `old-${i}`, issued_at: `2026-09-${String((i % 28) + 1).padStart(2, "0")}T15:00:00.000Z` }, mode: "SHADOW_RESEARCH_ONLY" }
++    });
++    appendLedgerEntry(dir, "agent-signal-outcomes", {
++      dedupe_key: id,
++      recorded_at: `2026-09-${String((i % 28) + 1).padStart(2, "0")}T20:00:00.000Z`,
++      payload: { signal_id: id, record_id: `old-${i}`, agent: "ATLAS", outcome: i < 18 ? 1 : 0, resolved_at: `2026-09-${String((i % 28) + 1).padStart(2, "0")}T20:00:00.000Z`, observed_price: 765 }
++    });
++  }
++  const issued = issueCalibratedAgentForecasts(dir, { record_id: record.id });
++  assert.equal(issued.issued.length, 1);
++  assert.equal(issued.issued[0].probability, 0.59375);
++  assert.equal(issued.abstentions.length, 3);
++  assert.equal(historySummary(dir).forecasts, 1);
++});

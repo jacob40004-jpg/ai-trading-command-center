@@ -1,0 +1,354 @@
+diff --git a/m4-intelligence/bin/analyze-record.mjs b/m4-intelligence/bin/analyze-record.mjs
+new file mode 100644
+index 0000000..9c9b0ef
+--- /dev/null
++++ b/m4-intelligence/bin/analyze-record.mjs
+@@ -0,0 +1,23 @@
++#!/usr/bin/env node
++import fs from "node:fs";
++import { runResearchCycleFromDecisionRecordV3 } from "../src/tcc-v3-adapter.js";
++
++const file = process.argv[2];
++const idx = Number(process.argv[3] ?? 0);
++if (!file) {
++  console.error("usage: node bin/analyze-record.mjs <decision-record-or-export.json> [record-index]");
++  process.exit(2);
++}
++if (!Number.isInteger(idx) || idx < 0) {
++  console.error("record-index must be a non-negative integer");
++  process.exit(2);
++}
++
++const raw = JSON.parse(fs.readFileSync(file, "utf8"));
++const record = Array.isArray(raw?.records) ? raw.records[idx] : raw;
++if (!record) {
++  console.error(`record index ${idx} not found`);
++  process.exit(2);
++}
++const out = runResearchCycleFromDecisionRecordV3(record);
++process.stdout.write(JSON.stringify(out, null, 2) + "\n");
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index ecfa647..1841073 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -4,10 +4,13 @@
+   "private": true,
+   "description": "Deterministic research, calibration, stress, disagreement, event, microstructure and Sentinel foundation for SPY Trading OS. No network. No broker writes. Shadow/research only.",
+   "type": "module",
+-  "engines": { "node": ">=20" },
++  "engines": {
++    "node": ">=20"
++  },
+   "scripts": {
+     "test": "node --test --test-timeout=30000 test/*.test.js",
+-    "analyze": "node bin/analyze.mjs"
++    "analyze": "node bin/analyze.mjs",
++    "analyze-record": "node bin/analyze-record.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index 7123c43..d4e426f 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -12,3 +12,4 @@ export * from "./sentinel.js";
+ export * from "./evidence.js";
+ export * from "./engine.js";
+ export * from "./evaluation.js";
++export * from "./tcc-v3-adapter.js";
+diff --git a/m4-intelligence/src/tcc-v3-adapter.js b/m4-intelligence/src/tcc-v3-adapter.js
+new file mode 100644
+index 0000000..7502805
+--- /dev/null
++++ b/m4-intelligence/src/tcc-v3-adapter.js
+@@ -0,0 +1,211 @@
++import { preflightV3 } from "../../tcc-snapshot/src/v3.js";
++import { runResearchCycle } from "./engine.js";
++
++const ADAPTER_VERSION = "tcc-v3-m4-adapter-1";
++const AGENT_KEYS = Object.freeze(["astra", "lyra", "atlas", "nyx", "sol", "luna"]);
++const WEIGHT_KEY_MAP = Object.freeze({
++  scout: "ASTRA",
++  astra: "ASTRA",
++  options: "LYRA",
++  lyra: "LYRA",
++  macro: "ATLAS",
++  atlas: "ATLAS",
++  skeptic: "NYX",
++  nyx: "NYX",
++  council: "SOL",
++  sol: "SOL",
++  watcher: "LUNA",
++  luna: "LUNA"
++});
++
++const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
++const finite = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
++const text = (v) => (typeof v === "string" && v.trim() ? v.trim() : null);
++const deepClone = (v) => JSON.parse(JSON.stringify(v));
++
++function validateV3Record(record) {
++  if (!isObj(record)) throw new TypeError("record must be an object");
++  if (record.schema !== 3) throw new Error("TCC_V3_REFUSED: schema must equal 3");
++  if (!isObj(record.decision)) throw new Error("TCC_V3_REFUSED: decision missing or malformed");
++  const ctx = { fatal(message) { throw new Error(`TCC_V3_REFUSED: ${message}`); } };
++  const safety = preflightV3(record, ctx);
++  return safety;
++}
++
++function observationFromDecision(decision) {
++  const market = isObj(decision?.market) ? decision.market : {};
++  const context = isObj(market.context) ? market.context : {};
++  return {
++    vix: finite(market.vix),
++    realized_vol_20d_pct: null,
++    return_5d_pct: finite(context.roc5),
++    breadth_pct: null
++  };
++}
++
++function eventTypeFromName(name) {
++  const s = String(name ?? "").toLowerCase();
++  if (/non\s*farm|payroll|\bnfp\b/.test(s)) return "NFP";
++  if (/\bcpi\b|consumer price/.test(s)) return "CPI";
++  if (/\bpce\b|personal consumption/.test(s)) return "PCE";
++  if (/fomc|federal reserve|\bfed\b/.test(s)) return "FED";
++  if (/treasury|auction/.test(s)) return "TREASURY";
++  if (/earnings/.test(s)) return "EARNINGS";
++  return "OTHER";
++}
++
++function eventsFromDecision(decision) {
++  const upcoming = decision?.atlas?.macroData?.upcoming;
++  if (!Array.isArray(upcoming)) return [];
++  const observedAt = text(decision?.timestamp);
++  if (!observedAt) return [];
++  const out = [];
++  for (const raw of upcoming) {
++    if (!isObj(raw)) continue;
++    const title = text(raw.name);
++    const scheduledAt = text(raw.at);
++    const impact = text(raw.impact)?.toUpperCase();
++    if (!title || !scheduledAt || !["LOW", "MEDIUM", "HIGH", "CRITICAL"].includes(impact)) continue;
++    out.push({
++      type: eventTypeFromName(title),
++      severity: impact,
++      provider: "TCC_INTERNAL",
++      observed_at: observedAt,
++      scheduled_at: scheduledAt,
++      title,
++      confidence: 1
++    });
++  }
++  return out;
++}
++
++function explicitProbabilityForecasts(decision) {
++  const out = [];
++  for (const key of AGENT_KEYS) {
++    const agent = decision?.[key];
++    if (!isObj(agent)) continue;
++    const p = finite(agent.probability);
++    const target = text(agent.forecast_target);
++    const horizon = text(agent.forecast_horizon);
++    if (p == null || p < 0 || p > 1 || !target || !horizon) continue;
++    out.push({ agent: key.toUpperCase(), target, horizon, probability: p });
++  }
++  return out;
++}
++
++function currentAgentWeights(decision) {
++  const raw = decision?.market?.agentWeights;
++  if (!isObj(raw)) return {};
++  const out = {};
++  for (const [key, value] of Object.entries(raw)) {
++    const mapped = WEIGHT_KEY_MAP[String(key).toLowerCase()];
++    const n = finite(value);
++    if (mapped && n != null) out[mapped] = n;
++  }
++  return out;
++}
++
++function healthFromSafety(safety) {
++  const book = safety?.book_risk;
++  return {
++    data_integrity_ok: true,
++    ...(book?.status === "VALID" && finite(book.risk_pct) != null ? { book_risk_pct: book.risk_pct } : {})
++  };
++}
++
++function hardRuleSummary(safety) {
++  const rules = safety?.hard_rules;
++  if (!rules || !Array.isArray(rules.results)) return null;
++  return {
++    rules_id: rules.rules_id,
++    rules_version: rules.rules_version,
++    rules_hash: rules.rules_hash,
++    passed: rules.passed,
++    results: rules.results.map((r) => ({
++      rule: r.rule,
++      result: r.result,
++      operator: r.operator,
++      threshold: r.threshold,
++      unit: r.unit,
++      reason_code: r.reason_code
++    }))
++  };
++}
++
++function availability(input) {
++  return {
++    observation: {
++      vix: input.observation.vix == null ? "UNAVAILABLE" : "AVAILABLE",
++      realized_vol_20d_pct: "UNAVAILABLE",
++      return_5d_pct: input.observation.return_5d_pct == null ? "UNAVAILABLE" : "AVAILABLE",
++      breadth_pct: "UNAVAILABLE"
++    },
++    calibrated_agent_probabilities: input.forecasts.length ? "AVAILABLE" : "UNAVAILABLE",
++    option_quote_bid_ask_depth: input.quote ? "AVAILABLE" : "UNAVAILABLE",
++    full_portfolio_greeks: input.portfolio ? "AVAILABLE" : "UNAVAILABLE",
++    stress_scenarios: input.stress_scenarios?.length ? "AVAILABLE" : "UNAVAILABLE",
++    forecast_history: input.forecast_history?.length ? "AVAILABLE" : "UNAVAILABLE",
++    source_history: input.source_history?.length ? "AVAILABLE" : "UNAVAILABLE",
++    trade_history: input.trade_history?.length ? "AVAILABLE" : "UNAVAILABLE"
++  };
++}
++
++export function adaptDecisionRecordV3(record, options = {}) {
++  const safety = validateV3Record(record);
++  let previousObservation = null;
++  if (options.previous_record != null) {
++    validateV3Record(options.previous_record);
++    previousObservation = observationFromDecision(options.previous_record.decision);
++  }
++
++  const decision = record.decision;
++  const input = {
++    now: text(decision.timestamp) ?? new Date(record.t).toISOString(),
++    observation: observationFromDecision(decision),
++    previous_observation: previousObservation,
++    events: eventsFromDecision(decision),
++    forecasts: explicitProbabilityForecasts(decision),
++    quote: null,
++    portfolio: null,
++    stress_scenarios: [],
++    forecast_history: Array.isArray(options.forecast_history) ? deepClone(options.forecast_history) : [],
++    source_history: Array.isArray(options.source_history) ? deepClone(options.source_history) : [],
++    trade_history: Array.isArray(options.trade_history) ? deepClone(options.trade_history) : [],
++    current_agent_weights: currentAgentWeights(decision),
++    health: healthFromSafety(safety),
++    policy: isObj(options.policy) ? deepClone(options.policy) : {}
++  };
++
++  return {
++    adapter_version: ADAPTER_VERSION,
++    mode: "SHADOW_RESEARCH_ONLY",
++    source_record: {
++      record_id: text(record.id),
++      schema: record.schema,
++      mode: text(record.mode),
++      source: text(record.source),
++      decision_timestamp: text(decision.timestamp),
++      integrity_verified: true,
++      gate_decision: text(decision?.tradeGate?.decision),
++      gate_status: text(decision?.tradeGate?.status),
++      account_context: safety?.context ?? null,
++      canonical_book_risk_pct: safety?.book_risk?.risk_pct ?? null,
++      hard_rules: hardRuleSummary(safety)
++    },
++    availability: availability(input),
++    input
++  };
++}
++
++export function runResearchCycleFromDecisionRecordV3(record, options = {}) {
++  const adapted = adaptDecisionRecordV3(record, options);
++  const research = runResearchCycle(adapted.input);
++  return {
++    ...research,
++    adapter: {
++      version: adapted.adapter_version,
++      source_record: adapted.source_record,
++      availability: adapted.availability
++    }
++  };
++}
+diff --git a/m4-intelligence/test/13-tcc-v3-adapter.test.js b/m4-intelligence/test/13-tcc-v3-adapter.test.js
+new file mode 100644
+index 0000000..84166d3
+--- /dev/null
++++ b/m4-intelligence/test/13-tcc-v3-adapter.test.js
+@@ -0,0 +1,73 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import { adaptDecisionRecordV3, runResearchCycleFromDecisionRecordV3 } from "../src/tcc-v3-adapter.js";
++
++const fixtureUrl = new URL("../../tcc-snapshot/test/fixtures/v3-live-reject.redacted.json", import.meta.url);
++const load = () => JSON.parse(fs.readFileSync(fixtureUrl, "utf8"));
++
++test("real schema-v3 fixture adapts without mutating the source record", () => {
++  const record = load();
++  const before = JSON.stringify(record);
++  const adapted = adaptDecisionRecordV3(record);
++  assert.equal(JSON.stringify(record), before);
++  assert.equal(adapted.mode, "SHADOW_RESEARCH_ONLY");
++  assert.equal(adapted.source_record.integrity_verified, true);
++});
++
++test("adapter maps only directly supported regime observations", () => {
++  const adapted = adaptDecisionRecordV3(load());
++  assert.equal(adapted.input.observation.vix, 16.39);
++  assert.equal(adapted.input.observation.return_5d_pct, -0.67);
++  assert.equal(adapted.input.observation.realized_vol_20d_pct, null);
++  assert.equal(adapted.input.observation.breadth_pct, null);
++  assert.equal(adapted.availability.observation.realized_vol_20d_pct, "UNAVAILABLE");
++  assert.equal(adapted.availability.observation.breadth_pct, "UNAVAILABLE");
++});
++
++test("model confidence scores are never fabricated into probabilities", () => {
++  const adapted = adaptDecisionRecordV3(load());
++  assert.deepEqual(adapted.input.forecasts, []);
++  assert.equal(adapted.availability.calibrated_agent_probabilities, "UNAVAILABLE");
++});
++
++test("canonical book-risk percentage is reused without account-dollar fields", () => {
++  const adapted = adaptDecisionRecordV3(load());
++  assert.equal(adapted.input.health.book_risk_pct, 69.86);
++  assert.equal(adapted.source_record.canonical_book_risk_pct, 69.86);
++  const s = JSON.stringify(adapted);
++  for (const forbidden of ["equity_cents", "max_loss_cents", "cycle_id", "side_exposure_cents", "qty_present", "natural_credit_cents"]) {
++    assert.equal(s.includes(forbidden), false, `must not expose ${forbidden}`);
++  }
++});
++
++test("TCC event calendar maps to research events without external enrichment", () => {
++  const adapted = adaptDecisionRecordV3(load());
++  assert.ok(adapted.input.events.length >= 1);
++  const nfp = adapted.input.events.find((e) => e.type === "NFP");
++  assert.ok(nfp);
++  assert.equal(nfp.provider, "TCC_INTERNAL");
++  assert.equal(nfp.severity, "HIGH");
++});
++
++test("tampered decision record fails closed on integrity verification", () => {
++  const record = load();
++  record.decision.market.spy += 1;
++  assert.throws(() => adaptDecisionRecordV3(record), /integrity hash does not verify/);
++});
++
++test("wrong schema fails closed", () => {
++  const record = load();
++  record.schema = 2;
++  assert.throws(() => adaptDecisionRecordV3(record), /schema must equal 3/);
++});
++
++test("research cycle from a real v3 record remains non-executing", () => {
++  const out = runResearchCycleFromDecisionRecordV3(load());
++  assert.equal(out.mode, "SHADOW_RESEARCH_ONLY");
++  assert.equal(out.authority.can_place_orders, false);
++  assert.equal(out.authority.can_modify_orders, false);
++  assert.equal(out.authority.can_override_trade_gate, false);
++  assert.equal(out.adapter.source_record.gate_decision, "REJECT");
++  assert.equal(out.sentinel.action, "HALT_NEW_TRADES");
++});

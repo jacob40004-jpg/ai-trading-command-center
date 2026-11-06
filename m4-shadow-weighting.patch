@@ -1,0 +1,451 @@
+diff --git a/m4-intelligence/bin/shadow-weighting.mjs b/m4-intelligence/bin/shadow-weighting.mjs
+new file mode 100644
+index 0000000..f91ea1f
+--- /dev/null
++++ b/m4-intelligence/bin/shadow-weighting.mjs
+@@ -0,0 +1,11 @@
++#!/usr/bin/env node
++import { buildShadowWeighting } from "../src/shadow-weighting.js";
++
++const [dir, asOf] = process.argv.slice(2);
++if (!dir) {
++  console.error("usage: node bin/shadow-weighting.mjs <history-dir> [as-of]");
++  process.exit(2);
++}
++
++const result = buildShadowWeighting(dir, { ...(asOf ? { as_of: asOf } : {}) });
++process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index d74befc..9538a67 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -18,7 +18,8 @@
+     "forecast-resolve": "node bin/forecast-resolve.mjs",
+     "agent-forecast-contract": "node bin/agent-forecast-contract.mjs",
+     "auto-resolve": "node bin/auto-resolve.mjs",
+-    "calibration-feedback": "node bin/calibration-feedback.mjs"
++    "calibration-feedback": "node bin/calibration-feedback.mjs",
++    "shadow-weighting": "node bin/shadow-weighting.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index c958063..b16001a 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -20,3 +20,5 @@ export * from "./agent-probability.js";
+ export * from "./auto-resolution.js";
+ 
+ export * from "./calibration-feedback.js";
++
++export * from "./shadow-weighting.js";
+diff --git a/m4-intelligence/src/shadow-weighting.js b/m4-intelligence/src/shadow-weighting.js
+new file mode 100644
+index 0000000..a8737b8
+--- /dev/null
++++ b/m4-intelligence/src/shadow-weighting.js
+@@ -0,0 +1,247 @@
++import { buildCalibrationFeedback } from "./calibration-feedback.js";
++import { ELIGIBLE_DIRECTIONAL_AGENTS } from "./agent-probability.js";
++import { proposeAgentWeights } from "./learning.js";
++import { readLedger } from "./history.js";
++import { scoreBinaryForecast } from "./forecast.js";
++import { round } from "./util.js";
++
++export const SHADOW_WEIGHTING_VERSION = "m4-shadow-weighting-1";
++
++function iso(value, name) {
++  const d = new Date(value);
++  if (!Number.isFinite(d.getTime())) throw new TypeError(`${name} must be a valid timestamp`);
++  return d.toISOString();
++}
++
++function positiveInt(value, name) {
++  if (!Number.isInteger(value) || value < 1) throw new RangeError(`${name} must be a positive integer`);
++  return value;
++}
++
++function pct(value, name) {
++  if (!Number.isFinite(value) || value <= 0 || value > 100) throw new RangeError(`${name} must be > 0 and <= 100`);
++  return value;
++}
++
++function validatedCurrentWeights(currentWeights = {}) {
++  const out = {};
++  for (const agent of ELIGIBLE_DIRECTIONAL_AGENTS) {
++    const value = currentWeights[agent] == null ? 1 : Number(currentWeights[agent]);
++    if (!Number.isFinite(value) || value <= 0) throw new RangeError(`currentWeights.${agent} must be > 0`);
++    out[agent] = value;
++  }
++  return out;
++}
++
++function normalize(weights, agents = ELIGIBLE_DIRECTIONAL_AGENTS) {
++  const total = agents.reduce((sum, agent) => sum + Number(weights[agent] ?? 0), 0);
++  if (!(total > 0)) throw new Error("M4_SHADOW_WEIGHTING_REFUSED: non-positive weight total");
++  const out = {};
++  let used = 0;
++  agents.forEach((agent, idx) => {
++    if (idx === agents.length - 1) out[agent] = round(1 - used, 8);
++    else {
++      out[agent] = round(Number(weights[agent] ?? 0) / total, 8);
++      used += out[agent];
++    }
++  });
++  return out;
++}
++
++function proposalFromFeedback(feedback, { currentWeights, minForecastsForProposal, maxStepPct }) {
++  const calibration = Object.fromEntries(ELIGIBLE_DIRECTIONAL_AGENTS.map((agent) => {
++    const p = feedback.agents?.[agent]?.probability_metrics ?? {};
++    return [agent, { n: p.n ?? 0, mean_brier: p.mean_brier ?? null }];
++  }));
++  const raw = proposeAgentWeights(calibration, {
++    minN: minForecastsForProposal,
++    maxStepPct,
++    currentWeights
++  });
++  const proposedMultipliers = Object.fromEntries(ELIGIBLE_DIRECTIONAL_AGENTS.map((agent) => [agent, raw[agent]?.proposed_weight ?? currentWeights[agent]]));
++  const eligible = ELIGIBLE_DIRECTIONAL_AGENTS.filter((agent) => raw[agent]?.eligible === true);
++  return {
++    status: eligible.length === ELIGIBLE_DIRECTIONAL_AGENTS.length ? "SHADOW_PROPOSAL" : "ABSTAIN",
++    reason: eligible.length === ELIGIBLE_DIRECTIONAL_AGENTS.length ? null : "INSUFFICIENT_WEIGHT_HISTORY",
++    min_forecasts_for_proposal: minForecastsForProposal,
++    max_step_pct: maxStepPct,
++    eligible_agents: eligible,
++    ineligible_agents: ELIGIBLE_DIRECTIONAL_AGENTS.filter((agent) => !eligible.includes(agent)),
++    current_multipliers: Object.fromEntries(ELIGIBLE_DIRECTIONAL_AGENTS.map((agent) => [agent, round(currentWeights[agent], 6)])),
++    proposed_multipliers: proposedMultipliers,
++    current_shares: normalize(currentWeights),
++    proposed_shares: normalize(proposedMultipliers),
++    by_agent: raw,
++    auto_apply: false
++  };
++}
++
++function eventKey(payload) {
++  const f = payload.forecast;
++  return [
++    payload.record_id,
++    f?.target,
++    f?.horizon,
++    f?.symbol,
++    f?.reference_price,
++    f?.resolve_at
++  ].join("|");
++}
++
++function resolvedEmpiricalEvents(dir, asOf) {
++  const cutoff = new Date(asOf).getTime();
++  const outcomes = new Map(readLedger(dir, "forecast-outcomes")
++    .map((entry) => entry.payload)
++    .filter((o) => new Date(iso(o.resolved_at, "forecast outcome resolved_at")).getTime() <= cutoff)
++    .map((o) => [o.forecast_id, o]));
++  const groups = new Map();
++
++  for (const entry of readLedger(dir, "forecasts")) {
++    const payload = entry.payload;
++    const forecast = payload.forecast;
++    const outcome = outcomes.get(payload.forecast_id);
++    if (!outcome || forecast?.provenance !== "EMPIRICAL_AGENT_CALIBRATION_V1") continue;
++    if (!ELIGIBLE_DIRECTIONAL_AGENTS.includes(forecast.agent)) continue;
++    const resolvedAt = iso(outcome.resolved_at, "forecast outcome resolved_at");
++    const key = eventKey(payload);
++    if (!groups.has(key)) groups.set(key, { key, resolved_at: resolvedAt, outcome: outcome.outcome, rows: [] });
++    const group = groups.get(key);
++    if (group.resolved_at !== resolvedAt || group.outcome !== outcome.outcome) {
++      throw new Error(`M4_SHADOW_WEIGHTING_INTEGRITY_ERROR: inconsistent event outcome for ${key}`);
++    }
++    if (group.rows.some((row) => row.forecast.agent === forecast.agent)) {
++      throw new Error(`M4_SHADOW_WEIGHTING_INTEGRITY_ERROR: duplicate agent forecast for ${key}`);
++    }
++    group.rows.push({ forecast_id: payload.forecast_id, forecast, outcome: outcome.outcome });
++  }
++
++  return [...groups.values()].sort((a, b) => new Date(a.resolved_at) - new Date(b.resolved_at) || a.key.localeCompare(b.key));
++}
++
++function weightedProbability(rows, weights) {
++  const total = rows.reduce((sum, row) => sum + Number(weights[row.forecast.agent] ?? 0), 0);
++  if (!(total > 0)) throw new Error("M4_SHADOW_WEIGHTING_REFUSED: no positive weights for event");
++  return round(rows.reduce((sum, row) => sum + Number(weights[row.forecast.agent] ?? 0) * row.forecast.probability, 0) / total, 8);
++}
++
++function aggregate(scores) {
++  if (!scores.length) return { n: 0, mean_brier: null, mean_log_loss: null, directional_accuracy: null };
++  return {
++    n: scores.length,
++    mean_brier: round(scores.reduce((s, x) => s + x.brier, 0) / scores.length, 8),
++    mean_log_loss: round(scores.reduce((s, x) => s + x.log_loss, 0) / scores.length, 8),
++    directional_accuracy: round(scores.reduce((s, x) => s + Number(x.correct_side), 0) / scores.length, 6)
++  };
++}
++
++export function walkForwardShadowWeightEvaluation(dir, {
++  as_of = new Date().toISOString(),
++  currentWeights = {},
++  minForecastsForProposal = 30,
++  maxStepPct = 5,
++  minEvaluationRecords = 20
++} = {}) {
++  const asOf = iso(as_of, "as_of");
++  const current = validatedCurrentWeights(currentWeights);
++  positiveInt(minForecastsForProposal, "minForecastsForProposal");
++  positiveInt(minEvaluationRecords, "minEvaluationRecords");
++  pct(maxStepPct, "maxStepPct");
++  const events = resolvedEmpiricalEvents(dir, asOf);
++  const equalScores = [];
++  const currentScores = [];
++  const shadowScores = [];
++  let skippedInsufficientAgents = 0;
++  let skippedInsufficientHistory = 0;
++
++  for (const event of events) {
++    if (event.rows.length < 2) { skippedInsufficientAgents += 1; continue; }
++    const cutoffMs = new Date(event.resolved_at).getTime() - 1;
++    const feedback = buildCalibrationFeedback(dir, {
++      as_of: new Date(cutoffMs).toISOString(),
++      minProbabilitySamples: minForecastsForProposal
++    });
++    const proposal = proposalFromFeedback(feedback, { currentWeights: current, minForecastsForProposal, maxStepPct });
++    const agents = event.rows.map((row) => row.forecast.agent);
++    if (agents.some((agent) => proposal.by_agent[agent]?.eligible !== true)) {
++      skippedInsufficientHistory += 1;
++      continue;
++    }
++
++    const equal = Object.fromEntries(ELIGIBLE_DIRECTIONAL_AGENTS.map((agent) => [agent, 1]));
++    const equalP = weightedProbability(event.rows, equal);
++    const currentP = weightedProbability(event.rows, current);
++    const proposedP = weightedProbability(event.rows, proposal.proposed_multipliers);
++    equalScores.push(scoreBinaryForecast({ agent: "SHADOW_EQUAL", target: "ENSEMBLE_EVENT", horizon: "WALK_FORWARD", probability: equalP }, event.outcome));
++    currentScores.push(scoreBinaryForecast({ agent: "SHADOW_CURRENT", target: "ENSEMBLE_EVENT", horizon: "WALK_FORWARD", probability: currentP }, event.outcome));
++    shadowScores.push(scoreBinaryForecast({ agent: "SHADOW_PROPOSED", target: "ENSEMBLE_EVENT", horizon: "WALK_FORWARD", probability: proposedP }, event.outcome));
++  }
++
++  const equal = aggregate(equalScores);
++  const currentReport = aggregate(currentScores);
++  const shadow = aggregate(shadowScores);
++  const measured = shadow.n >= minEvaluationRecords;
++  return {
++    status: measured ? "MEASURED" : "ABSTAIN",
++    reason: measured ? null : "INSUFFICIENT_OUT_OF_SAMPLE_HISTORY",
++    method: "strict_pre_resolution_walk_forward_v1",
++    min_evaluation_records: minEvaluationRecords,
++    total_resolved_events: events.length,
++    evaluated_events: shadow.n,
++    skipped: {
++      insufficient_agents: skippedInsufficientAgents,
++      insufficient_prior_weight_history: skippedInsufficientHistory
++    },
++    equal,
++    current: currentReport,
++    shadow,
++    delta_vs_equal: {
++      brier_improvement: shadow.mean_brier == null ? null : round(equal.mean_brier - shadow.mean_brier, 8),
++      log_loss_improvement: shadow.mean_log_loss == null ? null : round(equal.mean_log_loss - shadow.mean_log_loss, 8)
++    },
++    delta_vs_current: {
++      brier_improvement: shadow.mean_brier == null ? null : round(currentReport.mean_brier - shadow.mean_brier, 8),
++      log_loss_improvement: shadow.mean_log_loss == null ? null : round(currentReport.mean_log_loss - shadow.mean_log_loss, 8)
++    }
++  };
++}
++
++export function buildShadowWeighting(dir, {
++  as_of = new Date().toISOString(),
++  currentWeights = {},
++  minForecastsForProposal = 30,
++  maxStepPct = 5,
++  minEvaluationRecords = 20
++} = {}) {
++  const asOf = iso(as_of, "as_of");
++  const current = validatedCurrentWeights(currentWeights);
++  positiveInt(minForecastsForProposal, "minForecastsForProposal");
++  positiveInt(minEvaluationRecords, "minEvaluationRecords");
++  pct(maxStepPct, "maxStepPct");
++  const feedback = buildCalibrationFeedback(dir, {
++    as_of: asOf,
++    minProbabilitySamples: minForecastsForProposal
++  });
++  const proposal = proposalFromFeedback(feedback, { currentWeights: current, minForecastsForProposal, maxStepPct });
++  const evaluation = walkForwardShadowWeightEvaluation(dir, {
++    as_of: asOf,
++    currentWeights: current,
++    minForecastsForProposal,
++    maxStepPct,
++    minEvaluationRecords
++  });
++  return {
++    version: SHADOW_WEIGHTING_VERSION,
++    as_of: asOf,
++    source_calibration_version: feedback.version,
++    proposal,
++    walk_forward_evaluation: evaluation,
++    authority: {
++      mode: "SHADOW_RESEARCH_ONLY",
++      can_modify_agent_weights: false,
++      can_auto_apply_agent_weights: false,
++      can_override_trade_gate: false,
++      can_authorize_execution: false,
++      can_place_orders: false
++    }
++  };
++}
+diff --git a/m4-intelligence/test/19-shadow-weighting.test.js b/m4-intelligence/test/19-shadow-weighting.test.js
+new file mode 100644
+index 0000000..c9e4133
+--- /dev/null
++++ b/m4-intelligence/test/19-shadow-weighting.test.js
+@@ -0,0 +1,151 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { buildShadowWeighting, walkForwardShadowWeightEvaluation } from "../src/shadow-weighting.js";
++import { appendExplicitForecast, appendForecastOutcome, appendLedgerEntry, historySummary } from "../src/history.js";
++
++const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "m4-shadow-weighting-"));
++const AGENTS = ["ASTRA", "LYRA", "ATLAS", "SOL"];
++
++function cycle(dir, recordId, at) {
++  appendLedgerEntry(dir, "cycles", {
++    dedupe_key: recordId,
++    recorded_at: at,
++    payload: { record_id: recordId, regime: { trend: "RANGE", volatility: "NORMAL", event_risk: "LOW" }, mode: "SHADOW_RESEARCH_ONLY" }
++  });
++}
++
++function event(dir, { recordId, issuedAt, resolveAt, outcome, probabilities }) {
++  cycle(dir, recordId, issuedAt);
++  for (const agent of AGENTS) {
++    const issued = appendExplicitForecast(dir, {
++      record_id: recordId,
++      agent,
++      target: "SPY_PRICE_ABOVE_REFERENCE_AT",
++      horizon: "NEXT_REGULAR_CLOSE",
++      probability: probabilities[agent],
++      symbol: "SPY",
++      reference_price: 765,
++      issued_at: issuedAt,
++      resolve_at: resolveAt,
++      provenance: "EMPIRICAL_AGENT_CALIBRATION_V1"
++    });
++    appendForecastOutcome(dir, { forecast_id: issued.forecast_id, outcome, resolved_at: resolveAt });
++  }
++}
++
++test("cold-start shadow weighting abstains and cannot modify live weights", () => {
++  const dir = temp();
++  const before = fs.readdirSync(dir);
++  const out = buildShadowWeighting(dir, { as_of: "2026-10-03T20:00:00.000Z" });
++  assert.equal(out.proposal.status, "ABSTAIN");
++  assert.equal(out.proposal.reason, "INSUFFICIENT_WEIGHT_HISTORY");
++  assert.deepEqual(out.proposal.current_shares, { ASTRA: 0.25, LYRA: 0.25, ATLAS: 0.25, SOL: 0.25 });
++  assert.equal(out.walk_forward_evaluation.status, "ABSTAIN");
++  assert.equal(out.authority.mode, "SHADOW_RESEARCH_ONLY");
++  assert.equal(out.authority.can_modify_agent_weights, false);
++  assert.equal(out.authority.can_auto_apply_agent_weights, false);
++  assert.equal(out.authority.can_override_trade_gate, false);
++  assert.equal(out.authority.can_authorize_execution, false);
++  assert.equal(out.authority.can_place_orders, false);
++  assert.deepEqual(fs.readdirSync(dir), before);
++});
++
++test("shadow proposal reuses the existing bounded M4 learning proposal engine", () => {
++  const dir = temp();
++  event(dir, {
++    recordId: "r1", issuedAt: "2026-10-01T19:00:00.000Z", resolveAt: "2026-10-01T20:00:00.000Z", outcome: 1,
++    probabilities: { ASTRA: 0.9, LYRA: 0.6, ATLAS: 0.4, SOL: 0.1 }
++  });
++  const out = buildShadowWeighting(dir, {
++    as_of: "2026-10-02T00:00:00.000Z",
++    minForecastsForProposal: 1,
++    maxStepPct: 5,
++    minEvaluationRecords: 1
++  });
++  assert.equal(out.proposal.status, "SHADOW_PROPOSAL");
++  assert.equal(out.proposal.eligible_agents.length, 4);
++  for (const agent of AGENTS) {
++    const x = out.proposal.by_agent[agent];
++    assert.equal(x.auto_apply, false);
++    assert.ok(Math.abs(x.proposed_weight - 1) <= 0.05 + 1e-12);
++  }
++  assert.ok(out.proposal.by_agent.ASTRA.proposed_weight > out.proposal.by_agent.SOL.proposed_weight);
++});
++
++test("walk-forward evaluation never uses the event being scored to derive its weights", () => {
++  const dir = temp();
++  event(dir, {
++    recordId: "r1", issuedAt: "2026-10-01T18:00:00.000Z", resolveAt: "2026-10-01T19:00:00.000Z", outcome: 1,
++    probabilities: { ASTRA: 0.9, LYRA: 0.7, ATLAS: 0.3, SOL: 0.1 }
++  });
++  event(dir, {
++    recordId: "r2", issuedAt: "2026-10-02T18:00:00.000Z", resolveAt: "2026-10-02T19:00:00.000Z", outcome: 1,
++    probabilities: { ASTRA: 0.9, LYRA: 0.7, ATLAS: 0.3, SOL: 0.1 }
++  });
++  const out = walkForwardShadowWeightEvaluation(dir, {
++    as_of: "2026-10-03T00:00:00.000Z",
++    minForecastsForProposal: 1,
++    maxStepPct: 100,
++    minEvaluationRecords: 1
++  });
++  assert.equal(out.total_resolved_events, 2);
++  assert.equal(out.evaluated_events, 1);
++  assert.equal(out.skipped.insufficient_prior_weight_history, 1);
++  assert.equal(out.status, "MEASURED");
++});
++
++test("synthetic walk-forward weighting can beat equal weighting without retroactive fitting", () => {
++  const dir = temp();
++  const ps = { ASTRA: 0.9, LYRA: 0.7, ATLAS: 0.3, SOL: 0.1 };
++  event(dir, { recordId: "r1", issuedAt: "2026-10-01T18:00:00.000Z", resolveAt: "2026-10-01T19:00:00.000Z", outcome: 1, probabilities: ps });
++  event(dir, { recordId: "r2", issuedAt: "2026-10-02T18:00:00.000Z", resolveAt: "2026-10-02T19:00:00.000Z", outcome: 1, probabilities: ps });
++  event(dir, { recordId: "r3", issuedAt: "2026-10-03T18:00:00.000Z", resolveAt: "2026-10-03T19:00:00.000Z", outcome: 1, probabilities: ps });
++  const out = walkForwardShadowWeightEvaluation(dir, {
++    as_of: "2026-10-04T00:00:00.000Z",
++    minForecastsForProposal: 1,
++    maxStepPct: 100,
++    minEvaluationRecords: 2
++  });
++  assert.equal(out.evaluated_events, 2);
++  assert.equal(out.status, "MEASURED");
++  assert.ok(out.delta_vs_equal.brier_improvement > 0);
++  assert.ok(out.delta_vs_equal.log_loss_improvement > 0);
++});
++
++test("custom current weights are comparison-only and never auto-applied", () => {
++  const dir = temp();
++  event(dir, {
++    recordId: "r1", issuedAt: "2026-10-01T18:00:00.000Z", resolveAt: "2026-10-01T19:00:00.000Z", outcome: 1,
++    probabilities: { ASTRA: 0.9, LYRA: 0.7, ATLAS: 0.3, SOL: 0.1 }
++  });
++  const out = buildShadowWeighting(dir, {
++    as_of: "2026-10-02T00:00:00.000Z",
++    currentWeights: { ASTRA: 2, LYRA: 1, ATLAS: 1, SOL: 1 },
++    minForecastsForProposal: 1,
++    maxStepPct: 5,
++    minEvaluationRecords: 1
++  });
++  assert.deepEqual(out.proposal.current_shares, { ASTRA: 0.4, LYRA: 0.2, ATLAS: 0.2, SOL: 0.2 });
++  assert.equal(out.proposal.auto_apply, false);
++  assert.equal(out.authority.can_modify_agent_weights, false);
++});
++
++test("shadow weighting is read-only over the append-only research history", () => {
++  const dir = temp();
++  event(dir, {
++    recordId: "r1", issuedAt: "2026-10-01T18:00:00.000Z", resolveAt: "2026-10-01T19:00:00.000Z", outcome: 1,
++    probabilities: { ASTRA: 0.9, LYRA: 0.7, ATLAS: 0.3, SOL: 0.1 }
++  });
++  const before = historySummary(dir);
++  buildShadowWeighting(dir, { as_of: "2026-10-02T00:00:00.000Z", minForecastsForProposal: 1, minEvaluationRecords: 1 });
++  assert.deepEqual(historySummary(dir), before);
++});
++
++test("invalid or non-positive live comparison weights fail closed", () => {
++  const dir = temp();
++  assert.throws(() => buildShadowWeighting(dir, { currentWeights: { ASTRA: 0 } }), /currentWeights\.ASTRA/);
++  assert.throws(() => buildShadowWeighting(dir, { maxStepPct: 0 }), /maxStepPct/);
++});

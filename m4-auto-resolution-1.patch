@@ -1,0 +1,354 @@
+diff --git a/m4-intelligence/bin/auto-resolve.mjs b/m4-intelligence/bin/auto-resolve.mjs
+new file mode 100755
+index 0000000..04b3cc8
+--- /dev/null
++++ b/m4-intelligence/bin/auto-resolve.mjs
+@@ -0,0 +1,21 @@
++#!/usr/bin/env node
++import { runAutoResolution } from "../src/auto-resolution.js";
++
++const [historyDir, priceRaw, observedAt, source = "MANUAL_VERIFIED_CLOSE", lagRaw = "240"] = process.argv.slice(2);
++if (!historyDir || priceRaw == null || !observedAt) {
++  console.error("usage: node bin/auto-resolve.mjs <history-dir> <spy-close-price> <observed-at> [source] [max-lag-minutes]");
++  process.exit(2);
++}
++
++const result = runAutoResolution(historyDir, {
++  symbol: "SPY",
++  price: Number(priceRaw),
++  observed_at: observedAt,
++  source,
++  observation_kind: "REGULAR_CLOSE"
++}, {
++  as_of: observedAt,
++  max_observation_lag_minutes: Number(lagRaw)
++});
++
++process.stdout.write(JSON.stringify({ ok: true, ...result }, null, 2) + "\n");
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index 6fe72a9..3da195d 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -16,7 +16,8 @@
+     "forecast-issue": "node bin/forecast-issue.mjs",
+     "market-observation": "node bin/market-observation.mjs",
+     "forecast-resolve": "node bin/forecast-resolve.mjs",
+-    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs"
++    "agent-forecast-contract": "node bin/agent-forecast-contract.mjs",
++    "auto-resolve": "node bin/auto-resolve.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/auto-resolution.js b/m4-intelligence/src/auto-resolution.js
+new file mode 100644
+index 0000000..7801003
+--- /dev/null
++++ b/m4-intelligence/src/auto-resolution.js
+@@ -0,0 +1,130 @@
++import {
++  appendLedgerEntry,
++  appendMarketObservation,
++  historySummary,
++  loadResolvedAgentSignalHistory,
++  readLedger,
++  resolveDueAgentSignals,
++  resolveDueForecasts
++} from "./history.js";
++import { validateExplicitForecast } from "./probabilistic.js";
++
++export const AUTO_RESOLUTION_VERSION = "m4-auto-resolution-1";
++export const TRUSTED_OBSERVATION_SOURCES = Object.freeze(["MANUAL_VERIFIED_CLOSE", "TCC_MARKET_DATA"]);
++export const SUPPORTED_OBSERVATION_KINDS = Object.freeze(["REGULAR_CLOSE"]);
++
++function requireText(value, name) {
++  if (typeof value !== "string" || !value.trim()) throw new TypeError(`${name} is required`);
++  return value.trim();
++}
++
++function finite(value, name) {
++  const n = Number(value);
++  if (!Number.isFinite(n)) throw new TypeError(`${name} must be finite`);
++  return n;
++}
++
++function iso(value, name) {
++  const d = new Date(value);
++  if (!Number.isFinite(d.getTime())) throw new TypeError(`${name} must be a valid timestamp`);
++  return d.toISOString();
++}
++
++function validateObservation(spec) {
++  if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new TypeError("observation must be an object");
++  const symbol = requireText(spec.symbol ?? "SPY", "symbol").toUpperCase();
++  if (symbol !== "SPY") throw new Error("M4_AUTO_RESOLUTION_REFUSED: only SPY is supported");
++  const price = finite(spec.price, "price");
++  if (price <= 0) throw new RangeError("price must be > 0");
++  const observed_at = iso(spec.observed_at, "observed_at");
++  const source = requireText(spec.source, "source").toUpperCase();
++  if (!TRUSTED_OBSERVATION_SOURCES.includes(source)) throw new Error(`M4_AUTO_RESOLUTION_REFUSED: untrusted observation source ${source}`);
++  const observation_kind = requireText(spec.observation_kind ?? "REGULAR_CLOSE", "observation_kind").toUpperCase();
++  if (!SUPPORTED_OBSERVATION_KINDS.includes(observation_kind)) throw new Error(`M4_AUTO_RESOLUTION_REFUSED: unsupported observation kind ${observation_kind}`);
++  return { symbol, price, observed_at, source, observation_kind };
++}
++
++function preflightDueHistory(dir, asOf) {
++  historySummary(dir); // verifies every known ledger hash chain before mutation
++  const cutoff = new Date(asOf).getTime();
++  const resolvedSignalIds = new Set(readLedger(dir, "agent-signal-outcomes").map((x) => x.payload.signal_id));
++  for (const entry of readLedger(dir, "agent-signals")) {
++    if (resolvedSignalIds.has(entry.payload.signal_id)) continue;
++    const signal = entry.payload.signal;
++    const due = new Date(signal?.resolve_at).getTime();
++    if (!Number.isFinite(due)) throw new Error(`M4_AUTO_RESOLUTION_REFUSED: invalid resolve_at for agent signal ${entry.payload.signal_id}`);
++    if (due > cutoff) continue;
++    if (signal?.symbol !== "SPY") throw new Error(`M4_AUTO_RESOLUTION_REFUSED: invalid symbol for agent signal ${entry.payload.signal_id}`);
++    if (!["SPY_PRICE_ABOVE_REFERENCE_AT", "SPY_PRICE_BELOW_REFERENCE_AT"].includes(signal?.target)) {
++      throw new Error(`M4_AUTO_RESOLUTION_REFUSED: unsupported target for agent signal ${entry.payload.signal_id}`);
++    }
++    const ref = Number(signal?.reference_price);
++    if (!Number.isFinite(ref) || ref <= 0) throw new Error(`M4_AUTO_RESOLUTION_REFUSED: invalid reference price for agent signal ${entry.payload.signal_id}`);
++  }
++
++  const resolvedForecastIds = new Set(readLedger(dir, "forecast-outcomes").map((x) => x.payload.forecast_id));
++  for (const entry of readLedger(dir, "forecasts")) {
++    if (resolvedForecastIds.has(entry.payload.forecast_id)) continue;
++    const raw = entry.payload.forecast;
++    const due = new Date(raw?.resolve_at).getTime();
++    if (!Number.isFinite(due) || due > cutoff) continue;
++    try { validateExplicitForecast(raw); }
++    catch (error) { throw new Error(`M4_AUTO_RESOLUTION_REFUSED: invalid due forecast ${entry.payload.forecast_id}: ${error.message}`); }
++  }
++}
++
++function sampleCounts(dir) {
++  const counts = {};
++  for (const row of loadResolvedAgentSignalHistory(dir)) {
++    const agent = row.signal.agent;
++    counts[agent] = (counts[agent] ?? 0) + 1;
++  }
++  return counts;
++}
++
++export function runAutoResolution(dir, observationSpec, {
++  as_of = observationSpec?.observed_at,
++  max_observation_lag_minutes = 240
++} = {}) {
++  const historyDir = requireText(dir, "history dir");
++  const observation = validateObservation(observationSpec);
++  const asOf = iso(as_of, "as_of");
++  if (new Date(asOf).getTime() < new Date(observation.observed_at).getTime()) {
++    throw new Error("M4_AUTO_RESOLUTION_REFUSED: as_of cannot precede observed_at");
++  }
++  const lag = finite(max_observation_lag_minutes, "max_observation_lag_minutes");
++  if (lag < 0) throw new RangeError("max_observation_lag_minutes must be >= 0");
++
++  preflightDueHistory(historyDir, asOf);
++
++  const observationWrite = appendMarketObservation(historyDir, observation);
++  const agentSignals = resolveDueAgentSignals(historyDir, { as_of: asOf, max_observation_lag_minutes: lag });
++  const forecasts = resolveDueForecasts(historyDir, { as_of: asOf, max_observation_lag_minutes: lag });
++  const runWrite = appendLedgerEntry(historyDir, "resolution-runs", {
++    dedupe_key: observationWrite.entry.payload.observation_id,
++    recorded_at: observation.observed_at,
++    payload: {
++      auto_resolution_version: AUTO_RESOLUTION_VERSION,
++      observation_id: observationWrite.entry.payload.observation_id,
++      symbol: observation.symbol,
++      price: observation.price,
++      observed_at: observation.observed_at,
++      source: observation.source,
++      observation_kind: observation.observation_kind,
++      as_of: asOf,
++      max_observation_lag_minutes: lag,
++      mode: "SHADOW_RESEARCH_ONLY"
++    }
++  });
++
++  return {
++    auto_resolution_version: AUTO_RESOLUTION_VERSION,
++    observation: { appended: observationWrite.appended, ...observationWrite.entry.payload },
++    resolution_run_appended: runWrite.appended,
++    agent_signals: agentSignals,
++    forecasts,
++    calibration_samples_by_agent: sampleCounts(historyDir),
++    history: historySummary(historyDir),
++    authority: "RESEARCH_ONLY"
++  };
++}
+diff --git a/m4-intelligence/src/history.js b/m4-intelligence/src/history.js
+index 55b7357..8caf745 100644
+--- a/m4-intelligence/src/history.js
++++ b/m4-intelligence/src/history.js
+@@ -242,17 +242,20 @@ export function appendExplicitForecast(dir, { record_id, ...spec }) {
+   return { ...write, forecast_id: id };
+ }
+ 
+-export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at }) {
++export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at, source = null, observation_kind = null }) {
+   const sym = requireText(symbol, "symbol").toUpperCase();
+   if (sym !== "SPY") throw new Error("M4_HISTORY_REFUSED: only SPY observations are supported in this phase");
+   const ts = iso(observed_at, "observed_at");
+   const p = requireFinite(price, "price");
+   if (p <= 0) throw new RangeError("price must be > 0");
+   const key = sha256({ symbol: sym, observed_at: ts, price: p }).slice(0, 24);
++  const payload = { observation_id: key, symbol: sym, observed_at: ts, price: p };
++  if (source != null) payload.source = requireText(source, "source");
++  if (observation_kind != null) payload.observation_kind = requireText(observation_kind, "observation_kind");
+   return appendLedgerEntry(dir, "market-observations", {
+     dedupe_key: key,
+     recorded_at: ts,
+-    payload: { observation_id: key, symbol: sym, observed_at: ts, price: p }
++    payload
+   });
+ }
+ 
+@@ -479,7 +482,7 @@ export function loadSourceHistory(dir) {
+ }
+ 
+ export function historySummary(dir) {
+-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
++  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "agent-signals", "agent-signal-outcomes", "source-signals", "source-outcomes", "trade-outcomes", "resolution-runs"];
+   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
+ }
+ 
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index 0cc5691..e7d3b41 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -17,3 +17,4 @@ export * from "./tcc-v3-adapter.js";
+ export * from "./history.js";
+ 
+ export * from "./agent-probability.js";
++export * from "./auto-resolution.js";
+diff --git a/m4-intelligence/test/17-auto-resolution.test.js b/m4-intelligence/test/17-auto-resolution.test.js
+new file mode 100644
+index 0000000..3ad195b
+--- /dev/null
++++ b/m4-intelligence/test/17-auto-resolution.test.js
+@@ -0,0 +1,126 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { runAutoResolution } from "../src/auto-resolution.js";
++import {
++  appendExplicitForecast,
++  appendLedgerEntry,
++  captureAgentProbabilitySignals,
++  historySummary,
++  readLedger,
++  runResearchCycleFromDecisionRecordV3WithHistory
++} from "../src/history.js";
++
++const fixtureUrl = new URL("../../tcc-snapshot/test/fixtures/v3-live-reject.redacted.json", import.meta.url);
++const load = () => JSON.parse(fs.readFileSync(fixtureUrl, "utf8"));
++const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "m4-auto-resolution-"));
++const resolveAt = "2026-10-02T20:00:00.000Z";
++
++function seedRealSignals(dir) {
++  const record = load();
++  runResearchCycleFromDecisionRecordV3WithHistory(record, { history_dir: dir });
++  captureAgentProbabilitySignals(dir, record, { resolve_at: resolveAt });
++  return record;
++}
++
++test("auto resolution appends one trusted close and resolves every due agent signal", () => {
++  const dir = temp();
++  seedRealSignals(dir);
++  const out = runAutoResolution(dir, {
++    symbol: "SPY", price: 766, observed_at: resolveAt, source: "MANUAL_VERIFIED_CLOSE", observation_kind: "REGULAR_CLOSE"
++  });
++  assert.equal(out.observation.appended, true);
++  assert.equal(out.agent_signals.resolved.length, 4);
++  assert.equal(out.agent_signals.resolved.every((x) => x.outcome === 1), true);
++  assert.equal(out.calibration_samples_by_agent.ASTRA, 1);
++  assert.equal(out.calibration_samples_by_agent.LYRA, 1);
++  assert.equal(out.calibration_samples_by_agent.ATLAS, 1);
++  assert.equal(out.calibration_samples_by_agent.SOL, 1);
++  assert.equal(out.authority, "RESEARCH_ONLY");
++  assert.equal(historySummary(dir)["resolution-runs"], 1);
++});
++
++test("auto resolution resolves due explicit forecasts in the same pass", () => {
++  const dir = temp();
++  const record = seedRealSignals(dir);
++  appendExplicitForecast(dir, {
++    record_id: record.id,
++    agent: "ATLAS",
++    target: "SPY_PRICE_ABOVE_REFERENCE_AT",
++    horizon: "NEXT_REGULAR_CLOSE",
++    probability: 0.6,
++    symbol: "SPY",
++    reference_price: 764.96,
++    issued_at: "2026-10-01T19:00:00.000Z",
++    resolve_at: resolveAt,
++    provenance: "TEST_EXPLICIT"
++  });
++  const out = runAutoResolution(dir, {
++    symbol: "SPY", price: 766, observed_at: resolveAt, source: "TCC_MARKET_DATA", observation_kind: "REGULAR_CLOSE"
++  });
++  assert.equal(out.forecasts.resolved.length, 1);
++  assert.equal(out.forecasts.resolved[0].outcome, 1);
++  assert.equal(historySummary(dir)["forecast-outcomes"], 1);
++});
++
++test("replaying the same trusted close is idempotent", () => {
++  const dir = temp();
++  seedRealSignals(dir);
++  const spec = { symbol: "SPY", price: 766, observed_at: resolveAt, source: "MANUAL_VERIFIED_CLOSE", observation_kind: "REGULAR_CLOSE" };
++  const a = runAutoResolution(dir, spec);
++  const b = runAutoResolution(dir, spec);
++  assert.equal(a.observation.appended, true);
++  assert.equal(b.observation.appended, false);
++  assert.equal(b.resolution_run_appended, false);
++  assert.equal(b.agent_signals.resolved.length, 0);
++  const summary = historySummary(dir);
++  assert.equal(summary["market-observations"], 1);
++  assert.equal(summary["agent-signal-outcomes"], 4);
++  assert.equal(summary["resolution-runs"], 1);
++});
++
++test("untrusted observation source fails closed without mutating history", () => {
++  const dir = temp();
++  seedRealSignals(dir);
++  const before = historySummary(dir);
++  assert.throws(() => runAutoResolution(dir, {
++    symbol: "SPY", price: 766, observed_at: resolveAt, source: "RANDOM_WEB_TEXT", observation_kind: "REGULAR_CLOSE"
++  }), /untrusted observation source/);
++  assert.deepEqual(historySummary(dir), before);
++});
++
++test("an observation outside the lag window cannot resolve a due signal", () => {
++  const dir = temp();
++  seedRealSignals(dir);
++  const late = "2026-10-02T21:01:00.000Z";
++  const out = runAutoResolution(dir, {
++    symbol: "SPY", price: 766, observed_at: late, source: "MANUAL_VERIFIED_CLOSE", observation_kind: "REGULAR_CLOSE"
++  }, { as_of: late, max_observation_lag_minutes: 60 });
++  assert.equal(out.agent_signals.resolved.length, 0);
++  assert.equal(out.agent_signals.pending.every((x) => x.status === "AWAITING_OBSERVATION"), true);
++  assert.equal(historySummary(dir)["agent-signal-outcomes"], 0);
++});
++
++test("invalid due agent signal fails preflight before observation append", () => {
++  const dir = temp();
++  appendLedgerEntry(dir, "agent-signals", {
++    dedupe_key: "bad-signal",
++    recorded_at: "2026-10-01T19:00:00.000Z",
++    payload: {
++      signal_id: "bad-signal",
++      record_id: "r-bad",
++      signal: {
++        agent: "ASTRA", symbol: "SPY", target: "MADE_UP_TARGET", reference_price: 765,
++        issued_at: "2026-10-01T19:00:00.000Z", resolve_at: resolveAt
++      },
++      mode: "SHADOW_RESEARCH_ONLY"
++    }
++  });
++  assert.throws(() => runAutoResolution(dir, {
++    symbol: "SPY", price: 766, observed_at: resolveAt, source: "MANUAL_VERIFIED_CLOSE", observation_kind: "REGULAR_CLOSE"
++  }), /unsupported target/);
++  assert.equal(readLedger(dir, "market-observations").length, 0);
++  assert.equal(readLedger(dir, "resolution-runs").length, 0);
++});

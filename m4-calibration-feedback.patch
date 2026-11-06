@@ -1,0 +1,361 @@
+diff --git a/m4-intelligence/bin/calibration-feedback.mjs b/m4-intelligence/bin/calibration-feedback.mjs
+new file mode 100644
+index 0000000..6b7e223
+--- /dev/null
++++ b/m4-intelligence/bin/calibration-feedback.mjs
+@@ -0,0 +1,11 @@
++#!/usr/bin/env node
++import { buildCalibrationFeedback } from "../src/calibration-feedback.js";
++
++const [dir, asOf] = process.argv.slice(2);
++if (!dir) {
++  console.error("usage: node bin/calibration-feedback.mjs <history-dir> [as-of]");
++  process.exit(2);
++}
++
++const result = buildCalibrationFeedback(dir, { ...(asOf ? { as_of: asOf } : {}) });
++process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index 3da195d..d74befc 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -17,7 +17,8 @@
+     "market-observation": "node bin/market-observation.mjs",
+     "forecast-resolve": "node bin/forecast-resolve.mjs",
+     "agent-forecast-contract": "node bin/agent-forecast-contract.mjs",
+-    "auto-resolve": "node bin/auto-resolve.mjs"
++    "auto-resolve": "node bin/auto-resolve.mjs",
++    "calibration-feedback": "node bin/calibration-feedback.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/calibration-feedback.js b/m4-intelligence/src/calibration-feedback.js
+new file mode 100644
+index 0000000..f2463e0
+--- /dev/null
++++ b/m4-intelligence/src/calibration-feedback.js
+@@ -0,0 +1,184 @@
++import { ELIGIBLE_DIRECTIONAL_AGENTS } from "./agent-probability.js";
++import { calibrationReport } from "./calibration.js";
++import { readLedger } from "./history.js";
++
++export const CALIBRATION_FEEDBACK_VERSION = "m4-calibration-feedback-1";
++
++
++function round(value, digits = 6) {
++  const f = 10 ** digits;
++  return Math.round((value + Number.EPSILON) * f) / f;
++}
++
++function iso(value, name) {
++  const d = new Date(value);
++  if (!Number.isFinite(d.getTime())) throw new TypeError(`${name} must be a valid timestamp`);
++  return d.toISOString();
++}
++
++function requirePositiveInt(value, name) {
++  if (!Number.isInteger(value) || value < 1) throw new RangeError(`${name} must be a positive integer`);
++  return value;
++}
++
++function requireRegime(regime, recordId) {
++  if (!regime || typeof regime !== "object" || Array.isArray(regime)) {
++    throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: missing regime for record ${recordId}`);
++  }
++  for (const key of ["trend", "volatility", "event_risk"]) {
++    if (typeof regime[key] !== "string" || !regime[key]) {
++      throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: missing regime.${key} for record ${recordId}`);
++    }
++  }
++  return {
++    trend: regime.trend,
++    volatility: regime.volatility,
++    event_risk: regime.event_risk
++  };
++}
++
++function expectedOutcome(signal) {
++  if (signal.direction === "NEUTRAL") return null;
++  const above = signal.target === "SPY_PRICE_ABOVE_REFERENCE_AT";
++  const below = signal.target === "SPY_PRICE_BELOW_REFERENCE_AT";
++  if (!above && !below) throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: unsupported target ${signal.target}`);
++  if (signal.direction === "BULLISH") return above ? 1 : 0;
++  if (signal.direction === "BEARISH") return above ? 0 : 1;
++  throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: unsupported direction ${signal.direction}`);
++}
++
++function stats(samples) {
++  const n = samples.length;
++  const directional = samples.filter((s) => s.expected_outcome !== null);
++  const correct = directional.reduce((sum, s) => sum + Number(s.outcome === s.expected_outcome), 0);
++  const yes = samples.reduce((sum, s) => sum + Number(s.outcome), 0);
++  return {
++    n,
++    event_rate: n ? round(yes / n, 6) : null,
++    directional_n: directional.length,
++    directional_accuracy: directional.length ? round(correct / directional.length, 6) : null
++  };
++}
++
++function groupStats(samples, keyFn, minSamples) {
++  const groups = new Map();
++  for (const sample of samples) {
++    const key = keyFn(sample);
++    if (!groups.has(key)) groups.set(key, []);
++    groups.get(key).push(sample);
++  }
++  return Object.fromEntries([...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, rows]) => {
++    const report = stats(rows);
++    return [key, {
++      ...report,
++      status: report.n >= minSamples ? "MEASURED" : "ABSTAIN",
++      reason: report.n >= minSamples ? null : "INSUFFICIENT_CONTEXT_HISTORY",
++      min_samples: minSamples
++    }];
++  }));
++}
++
++export function loadAgentCalibrationSamples(dir) {
++  const cycles = new Map(readLedger(dir, "cycles").map((entry) => [entry.payload.record_id, entry.payload]));
++  const outcomes = new Map(readLedger(dir, "agent-signal-outcomes").map((entry) => [entry.payload.signal_id, entry.payload]));
++  const samples = [];
++
++  for (const entry of readLedger(dir, "agent-signals")) {
++    const outcome = outcomes.get(entry.payload.signal_id);
++    if (!outcome) continue;
++    const signal = entry.payload.signal;
++    const recordId = signal?.source_record_id ?? entry.payload.record_id;
++    const cycle = cycles.get(recordId);
++    if (!cycle) throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: missing cycle for record ${recordId}`);
++    if (!signal || typeof signal !== "object") throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: invalid signal ${entry.payload.signal_id}`);
++    if (!ELIGIBLE_DIRECTIONAL_AGENTS.includes(signal.agent)) continue;
++    if (![0, 1].includes(outcome.outcome)) throw new Error(`M4_CALIBRATION_FEEDBACK_INTEGRITY_ERROR: non-binary outcome for signal ${entry.payload.signal_id}`);
++    const resolvedAt = iso(outcome.resolved_at, "resolved_at");
++    const regime = requireRegime(cycle.regime, recordId);
++    samples.push({
++      signal_id: entry.payload.signal_id,
++      record_id: recordId,
++      agent: signal.agent,
++      target: signal.target,
++      horizon: signal.horizon,
++      direction: signal.direction,
++      strength: signal.strength,
++      strength_bucket: signal.strength_bucket,
++      issued_at: iso(signal.issued_at, "issued_at"),
++      resolved_at: resolvedAt,
++      outcome: outcome.outcome,
++      expected_outcome: expectedOutcome(signal),
++      regime
++    });
++  }
++
++  return samples.sort((a, b) => new Date(a.resolved_at) - new Date(b.resolved_at) || a.signal_id.localeCompare(b.signal_id));
++}
++
++export function buildCalibrationFeedback(dir, {
++  as_of = new Date().toISOString(),
++  recentWindow = 20,
++  minAgentSamples = 30,
++  minContextSamples = 12,
++  minProbabilitySamples = 20
++} = {}) {
++  const asOf = iso(as_of, "as_of");
++  requirePositiveInt(recentWindow, "recentWindow");
++  requirePositiveInt(minAgentSamples, "minAgentSamples");
++  requirePositiveInt(minContextSamples, "minContextSamples");
++  requirePositiveInt(minProbabilitySamples, "minProbabilitySamples");
++  const cutoff = new Date(asOf).getTime();
++  const allSamples = loadAgentCalibrationSamples(dir).filter((s) => new Date(s.resolved_at).getTime() <= cutoff);
++  const forecastOutcomes = new Map(readLedger(dir, "forecast-outcomes")
++    .map((entry) => entry.payload)
++    .filter((outcome) => new Date(iso(outcome.resolved_at, "forecast outcome resolved_at")).getTime() <= cutoff)
++    .map((outcome) => [outcome.forecast_id, outcome]));
++  const forecastHistory = readLedger(dir, "forecasts").flatMap((entry) => {
++    const outcome = forecastOutcomes.get(entry.payload.forecast_id);
++    if (!outcome) return [];
++    const forecast = entry.payload.forecast;
++    if (!ELIGIBLE_DIRECTIONAL_AGENTS.includes(forecast?.agent)) return [];
++    if (forecast.provenance !== "EMPIRICAL_AGENT_CALIBRATION_V1") return [];
++    return [{ forecast, outcome: outcome.outcome }];
++  });
++
++  const agents = {};
++  for (const agent of ELIGIBLE_DIRECTIONAL_AGENTS) {
++    const rows = allSamples.filter((s) => s.agent === agent);
++    const recent = rows.slice(-recentWindow);
++    const probabilityRows = forecastHistory.filter((r) => r.forecast.agent === agent);
++    const probability = calibrationReport(probabilityRows);
++    const overall = stats(rows);
++    agents[agent] = {
++      status: overall.n >= minAgentSamples ? "MEASURED" : "ABSTAIN",
++      reason: overall.n >= minAgentSamples ? null : "INSUFFICIENT_AGENT_HISTORY",
++      min_agent_samples: minAgentSamples,
++      overall,
++      recent: { window: recentWindow, ...stats(recent) },
++      by_direction: groupStats(rows, (s) => s.direction, minContextSamples),
++      by_strength_bucket: groupStats(rows, (s) => s.strength_bucket, minContextSamples),
++      by_regime: groupStats(rows, (s) => `${s.regime.trend}|${s.regime.volatility}|${s.regime.event_risk}`, minContextSamples),
++      by_context: groupStats(rows, (s) => `${s.direction}|${s.strength_bucket}|${s.regime.trend}|${s.regime.volatility}|${s.regime.event_risk}`, minContextSamples),
++      probability_metrics: {
++        status: probability.n >= minProbabilitySamples ? "MEASURED" : "ABSTAIN",
++        reason: probability.n >= minProbabilitySamples ? null : "INSUFFICIENT_PROBABILITY_HISTORY",
++        min_samples: minProbabilitySamples,
++        ...probability
++      }
++    };
++  }
++
++  return {
++    version: CALIBRATION_FEEDBACK_VERSION,
++    as_of: asOf,
++    sample_count: allSamples.length,
++    dimensions: ["agent", "direction", "strength_bucket", "trend", "volatility", "event_risk"],
++    agents,
++    authority: {
++      mode: "RESEARCH_ONLY",
++      can_modify_agent_weights: false,
++      can_override_trade_gate: false,
++      can_authorize_execution: false
++    }
++  };
++}
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index e7d3b41..c958063 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -18,3 +18,5 @@ export * from "./history.js";
+ 
+ export * from "./agent-probability.js";
+ export * from "./auto-resolution.js";
++
++export * from "./calibration-feedback.js";
+diff --git a/m4-intelligence/test/18-calibration-feedback.test.js b/m4-intelligence/test/18-calibration-feedback.test.js
+new file mode 100644
+index 0000000..a265151
+--- /dev/null
++++ b/m4-intelligence/test/18-calibration-feedback.test.js
+@@ -0,0 +1,124 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import { buildCalibrationFeedback, loadAgentCalibrationSamples } from "../src/calibration-feedback.js";
++import { appendExplicitForecast, appendForecastOutcome, appendLedgerEntry, historySummary } from "../src/history.js";
++
++const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "m4-calibration-feedback-"));
++
++function cycle(dir, recordId, regime = { trend: "RANGE", volatility: "NORMAL", event_risk: "LOW" }) {
++  appendLedgerEntry(dir, "cycles", {
++    dedupe_key: recordId,
++    recorded_at: "2026-10-01T19:00:00.000Z",
++    payload: { record_id: recordId, regime, mode: "SHADOW_RESEARCH_ONLY" }
++  });
++}
++
++function sample(dir, { id, recordId, agent = "ASTRA", direction = "BULLISH", strengthBucket = "0.50-0.75", outcome = 1, resolvedAt = "2026-10-02T20:00:00.000Z", target = "SPY_PRICE_ABOVE_REFERENCE_AT" }) {
++  cycle(dir, recordId);
++  appendLedgerEntry(dir, "agent-signals", {
++    dedupe_key: id,
++    recorded_at: "2026-10-01T19:00:00.000Z",
++    payload: {
++      signal_id: id,
++      record_id: recordId,
++      signal: {
++        agent, target, horizon: "NEXT_REGULAR_CLOSE", symbol: "SPY", direction,
++        strength: 0.6, strength_bucket: strengthBucket, reference_price: 765,
++        issued_at: "2026-10-01T19:00:00.000Z", resolve_at: resolvedAt,
++        source_record_id: recordId, provenance: "TCC_V3_AGENT_SIGNAL", abstain: false
++      },
++      mode: "SHADOW_RESEARCH_ONLY"
++    }
++  });
++  appendLedgerEntry(dir, "agent-signal-outcomes", {
++    dedupe_key: id,
++    recorded_at: resolvedAt,
++    payload: { signal_id: id, record_id: recordId, agent, outcome, resolved_at: resolvedAt, observed_price: 770 }
++  });
++}
++
++test("resolved agent samples join back to cycle regime through source_record_id", () => {
++  const dir = temp();
++  sample(dir, { id: "s1", recordId: "r1" });
++  const rows = loadAgentCalibrationSamples(dir);
++  assert.equal(rows.length, 1);
++  assert.equal(rows[0].record_id, "r1");
++  assert.deepEqual(rows[0].regime, { trend: "RANGE", volatility: "NORMAL", event_risk: "LOW" });
++});
++
++test("directional accuracy treats bullish and bearish as directional claims while neutral remains descriptive", () => {
++  const dir = temp();
++  sample(dir, { id: "s1", recordId: "r1", direction: "BULLISH", outcome: 1 });
++  sample(dir, { id: "s2", recordId: "r2", direction: "BEARISH", outcome: 0 });
++  sample(dir, { id: "s3", recordId: "r3", direction: "NEUTRAL", outcome: 1 });
++  const out = buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z", minAgentSamples: 1, minContextSamples: 1 });
++  assert.equal(out.agents.ASTRA.overall.n, 3);
++  assert.equal(out.agents.ASTRA.overall.directional_n, 2);
++  assert.equal(out.agents.ASTRA.overall.directional_accuracy, 1);
++  assert.equal(out.agents.ASTRA.overall.event_rate, 0.666667);
++});
++
++test("minimum sample guards abstain without fabricating measured skill", () => {
++  const dir = temp();
++  sample(dir, { id: "s1", recordId: "r1" });
++  const out = buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z", minAgentSamples: 30, minContextSamples: 12 });
++  assert.equal(out.agents.ASTRA.status, "ABSTAIN");
++  assert.equal(out.agents.ASTRA.reason, "INSUFFICIENT_AGENT_HISTORY");
++  assert.equal(out.agents.ASTRA.by_context["BULLISH|0.50-0.75|RANGE|NORMAL|LOW"].status, "ABSTAIN");
++});
++
++test("regime-conditioned context is deterministic and recent window is separate from long-term history", () => {
++  const dir = temp();
++  sample(dir, { id: "s1", recordId: "r1", outcome: 0, resolvedAt: "2026-10-01T20:00:00.000Z" });
++  sample(dir, { id: "s2", recordId: "r2", outcome: 1, resolvedAt: "2026-10-02T20:00:00.000Z" });
++  const out = buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z", recentWindow: 1, minAgentSamples: 1, minContextSamples: 1 });
++  assert.equal(out.agents.ASTRA.overall.event_rate, 0.5);
++  assert.equal(out.agents.ASTRA.recent.n, 1);
++  assert.equal(out.agents.ASTRA.recent.event_rate, 1);
++  assert.equal(out.agents.ASTRA.by_regime["RANGE|NORMAL|LOW"].n, 2);
++});
++
++test("resolved empirical forecasts expose Brier and calibration metrics but remain guarded until sample minimum", () => {
++  const dir = temp();
++  cycle(dir, "r1");
++  const issued = appendExplicitForecast(dir, {
++    record_id: "r1", agent: "ASTRA", target: "SPY_PRICE_ABOVE_REFERENCE_AT", horizon: "NEXT_REGULAR_CLOSE",
++    probability: 0.7, symbol: "SPY", reference_price: 765,
++    issued_at: "2026-10-01T19:00:00.000Z", resolve_at: "2026-10-02T20:00:00.000Z",
++    provenance: "EMPIRICAL_AGENT_CALIBRATION_V1"
++  });
++  appendForecastOutcome(dir, { forecast_id: issued.forecast_id, outcome: 1, resolved_at: "2026-10-02T20:00:00.000Z" });
++  const out = buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z", minProbabilitySamples: 20 });
++  assert.equal(out.agents.ASTRA.probability_metrics.n, 1);
++  assert.equal(out.agents.ASTRA.probability_metrics.mean_brier, 0.09);
++  assert.equal(out.agents.ASTRA.probability_metrics.status, "ABSTAIN");
++  assert.equal(out.agents.ASTRA.probability_metrics.reason, "INSUFFICIENT_PROBABILITY_HISTORY");
++});
++
++test("missing cycle context fails closed instead of silently inventing regime metadata", () => {
++  const dir = temp();
++  appendLedgerEntry(dir, "agent-signals", {
++    dedupe_key: "s1", recorded_at: "2026-10-01T19:00:00.000Z",
++    payload: { signal_id: "s1", record_id: "missing", signal: { agent: "ASTRA", target: "SPY_PRICE_ABOVE_REFERENCE_AT", horizon: "NEXT_REGULAR_CLOSE", direction: "BULLISH", strength: 0.6, strength_bucket: "0.50-0.75", issued_at: "2026-10-01T19:00:00.000Z", resolve_at: "2026-10-02T20:00:00.000Z", source_record_id: "missing" } }
++  });
++  appendLedgerEntry(dir, "agent-signal-outcomes", {
++    dedupe_key: "s1", recorded_at: "2026-10-02T20:00:00.000Z",
++    payload: { signal_id: "s1", record_id: "missing", agent: "ASTRA", outcome: 1, resolved_at: "2026-10-02T20:00:00.000Z", observed_price: 770 }
++  });
++  assert.throws(() => buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z" }), /missing cycle/);
++});
++
++test("calibration feedback is read-only and has no execution or Gate authority", () => {
++  const dir = temp();
++  sample(dir, { id: "s1", recordId: "r1" });
++  const before = historySummary(dir);
++  const out = buildCalibrationFeedback(dir, { as_of: "2026-10-03T00:00:00.000Z", minAgentSamples: 1, minContextSamples: 1 });
++  assert.deepEqual(historySummary(dir), before);
++  assert.equal(out.authority.mode, "RESEARCH_ONLY");
++  assert.equal(out.authority.can_modify_agent_weights, false);
++  assert.equal(out.authority.can_override_trade_gate, false);
++  assert.equal(out.authority.can_authorize_execution, false);
++})

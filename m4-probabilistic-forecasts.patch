@@ -1,0 +1,399 @@
+diff --git a/m4-intelligence/bin/forecast-issue.mjs b/m4-intelligence/bin/forecast-issue.mjs
+new file mode 100755
+index 0000000..45a9bc0
+--- /dev/null
++++ b/m4-intelligence/bin/forecast-issue.mjs
+@@ -0,0 +1,21 @@
++#!/usr/bin/env node
++import { appendExplicitForecast, historySummary } from "../src/history.js";
++
++const [dir, recordId, agent, probability, referencePrice, resolveAt, target = "SPY_PRICE_ABOVE_REFERENCE_AT", horizon = "1D"] = process.argv.slice(2);
++if (!dir || !recordId || !agent || probability == null || referencePrice == null || !resolveAt) {
++  console.error("usage: node bin/forecast-issue.mjs <history-dir> <record-id> <agent> <probability> <reference-price> <resolve-at> [target] [horizon]");
++  process.exit(2);
++}
++const result = appendExplicitForecast(dir, {
++  record_id: recordId,
++  agent,
++  probability: Number(probability),
++  reference_price: Number(referencePrice),
++  issued_at: new Date().toISOString(),
++  resolve_at: resolveAt,
++  target,
++  horizon,
++  symbol: "SPY",
++  provenance: "EXPLICIT_AGENT_FORECAST"
++});
++process.stdout.write(JSON.stringify({ ok: true, appended: result.appended, forecast_id: result.forecast_id, entry_hash: result.entry.entry_hash, history: historySummary(dir) }, null, 2) + "\n");
+diff --git a/m4-intelligence/bin/forecast-resolve.mjs b/m4-intelligence/bin/forecast-resolve.mjs
+new file mode 100755
+index 0000000..e5a7953
+--- /dev/null
++++ b/m4-intelligence/bin/forecast-resolve.mjs
+@@ -0,0 +1,13 @@
++#!/usr/bin/env node
++import { resolveDueForecasts, historySummary } from "../src/history.js";
++
++const [dir, asOf, maxLagMinutes] = process.argv.slice(2);
++if (!dir) {
++  console.error("usage: node bin/forecast-resolve.mjs <history-dir> [as-of] [max-observation-lag-minutes]");
++  process.exit(2);
++}
++const result = resolveDueForecasts(dir, {
++  ...(asOf ? { as_of: asOf } : {}),
++  ...(maxLagMinutes != null ? { max_observation_lag_minutes: Number(maxLagMinutes) } : {})
++});
++process.stdout.write(JSON.stringify({ ok: true, ...result, history: historySummary(dir) }, null, 2) + "\n");
+diff --git a/m4-intelligence/bin/market-observation.mjs b/m4-intelligence/bin/market-observation.mjs
+new file mode 100755
+index 0000000..9f1eb35
+--- /dev/null
++++ b/m4-intelligence/bin/market-observation.mjs
+@@ -0,0 +1,10 @@
++#!/usr/bin/env node
++import { appendMarketObservation, historySummary } from "../src/history.js";
++
++const [dir, symbol, price, observedAt] = process.argv.slice(2);
++if (!dir || !symbol || price == null || !observedAt) {
++  console.error("usage: node bin/market-observation.mjs <history-dir> <symbol> <price> <observed-at>");
++  process.exit(2);
++}
++const result = appendMarketObservation(dir, { symbol, price: Number(price), observed_at: observedAt });
++process.stdout.write(JSON.stringify({ ok: true, appended: result.appended, entry_hash: result.entry.entry_hash, history: historySummary(dir) }, null, 2) + "\n");
+diff --git a/m4-intelligence/package.json b/m4-intelligence/package.json
+index 7f1b203..68781c9 100644
+--- a/m4-intelligence/package.json
++++ b/m4-intelligence/package.json
+@@ -12,7 +12,10 @@
+     "analyze": "node bin/analyze.mjs",
+     "analyze-record": "node bin/analyze-record.mjs",
+     "record-cycle": "node bin/record-cycle.mjs",
+-    "history-outcome": "node bin/history-outcome.mjs"
++    "history-outcome": "node bin/history-outcome.mjs",
++    "forecast-issue": "node bin/forecast-issue.mjs",
++    "market-observation": "node bin/market-observation.mjs",
++    "forecast-resolve": "node bin/forecast-resolve.mjs"
+   },
+   "dependencies": {}
+ }
+diff --git a/m4-intelligence/src/history.js b/m4-intelligence/src/history.js
+index 446c549..0c24f70 100644
+--- a/m4-intelligence/src/history.js
++++ b/m4-intelligence/src/history.js
+@@ -3,6 +3,7 @@ import fs from "node:fs";
+ import path from "node:path";
+ import { adaptDecisionRecordV3 } from "./tcc-v3-adapter.js";
+ import { runResearchCycle } from "./engine.js";
++import { resolveExplicitForecast, validateExplicitForecast } from "./probabilistic.js";
+ 
+ const HISTORY_VERSION = "m4-history-1";
+ const ZERO_HASH = "0".repeat(64);
+@@ -204,6 +205,99 @@ export function persistResearchCycle(dir, { record, adapted, cycle }) {
+   };
+ }
+ 
++
++function explicitForecastId(recordId, forecast) {
++  return sha256({
++    record_id: recordId,
++    agent: forecast.agent,
++    target: forecast.target,
++    horizon: forecast.horizon,
++    probability: forecast.probability,
++    symbol: forecast.symbol,
++    reference_price: forecast.reference_price,
++    issued_at: forecast.issued_at,
++    resolve_at: forecast.resolve_at,
++    provenance: forecast.provenance
++  }).slice(0, 24);
++}
++
++export function appendExplicitForecast(dir, { record_id, ...spec }) {
++  const rid = requireText(record_id, "record_id");
++  const cycle = readLedger(dir, "cycles").find((x) => x.payload.record_id === rid);
++  if (!cycle) throw new Error(`M4_HISTORY_REFUSED: unknown record_id ${rid}`);
++  const forecast = validateExplicitForecast(spec);
++  const id = explicitForecastId(rid, forecast);
++  const write = appendLedgerEntry(dir, "forecasts", {
++    dedupe_key: id,
++    recorded_at: forecast.issued_at,
++    payload: {
++      forecast_id: id,
++      record_id: rid,
++      issued_at: forecast.issued_at,
++      forecast: clone(forecast),
++      mode: "SHADOW_RESEARCH_ONLY"
++    }
++  });
++  return { ...write, forecast_id: id };
++}
++
++export function appendMarketObservation(dir, { symbol = "SPY", price, observed_at }) {
++  const sym = requireText(symbol, "symbol").toUpperCase();
++  if (sym !== "SPY") throw new Error("M4_HISTORY_REFUSED: only SPY observations are supported in this phase");
++  const ts = iso(observed_at, "observed_at");
++  const p = requireFinite(price, "price");
++  if (p <= 0) throw new RangeError("price must be > 0");
++  const key = sha256({ symbol: sym, observed_at: ts, price: p }).slice(0, 24);
++  return appendLedgerEntry(dir, "market-observations", {
++    dedupe_key: key,
++    recorded_at: ts,
++    payload: { observation_id: key, symbol: sym, observed_at: ts, price: p }
++  });
++}
++
++function unresolvedForecastEntries(dir) {
++  const resolved = new Set(readLedger(dir, "forecast-outcomes").map((x) => x.payload.forecast_id));
++  return readLedger(dir, "forecasts").filter((x) => !resolved.has(x.payload.forecast_id));
++}
++
++export function resolveDueForecasts(dir, { as_of = new Date().toISOString(), max_observation_lag_minutes = 240 } = {}) {
++  const asOf = iso(as_of, "as_of");
++  const maxLag = requireFinite(max_observation_lag_minutes, "max_observation_lag_minutes");
++  if (maxLag < 0) throw new RangeError("max_observation_lag_minutes must be >= 0");
++  const cutoff = new Date(asOf).getTime();
++  const maxLagMs = maxLag * 60_000;
++  const observations = readLedger(dir, "market-observations").map((x) => x.payload).sort((a, b) => new Date(a.observed_at) - new Date(b.observed_at));
++  const writes = [];
++  const pending = [];
++  for (const issued of unresolvedForecastEntries(dir)) {
++    const forecast = issued.payload.forecast;
++    let validated;
++    try { validated = validateExplicitForecast(forecast); }
++    catch {
++      pending.push({ forecast_id: issued.payload.forecast_id, status: "UNRESOLVABLE_LEGACY_OR_INVALID" });
++      continue;
++    }
++    const due = new Date(validated.resolve_at).getTime();
++    if (due > cutoff) {
++      pending.push({ forecast_id: issued.payload.forecast_id, status: "NOT_DUE" });
++      continue;
++    }
++    const obs = observations.find((o) => o.symbol === validated.symbol && new Date(o.observed_at).getTime() >= due && new Date(o.observed_at).getTime() <= Math.min(cutoff, due + maxLagMs));
++    if (!obs) {
++      pending.push({ forecast_id: issued.payload.forecast_id, status: "AWAITING_OBSERVATION" });
++      continue;
++    }
++    const resolved = resolveExplicitForecast(validated, obs);
++    const write = appendForecastOutcome(dir, {
++      forecast_id: issued.payload.forecast_id,
++      outcome: resolved.outcome,
++      resolved_at: resolved.observed_at
++    });
++    writes.push({ forecast_id: issued.payload.forecast_id, appended: write.appended, ...resolved });
++  }
++  return { as_of: asOf, resolved: writes, pending };
++}
++
+ export function appendForecastOutcome(dir, { forecast_id, outcome, resolved_at }) {
+   const id = requireText(forecast_id, "forecast_id");
+   const forecasts = readLedger(dir, "forecasts");
+@@ -279,7 +373,7 @@ export function loadSourceHistory(dir) {
+ }
+ 
+ export function historySummary(dir) {
+-  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "source-signals", "source-outcomes", "trade-outcomes"];
++  const ledgers = ["cycles", "forecasts", "forecast-outcomes", "market-observations", "source-signals", "source-outcomes", "trade-outcomes"];
+   return Object.fromEntries(ledgers.map((ledger) => [ledger, readLedger(dir, ledger).length]));
+ }
+ 
+diff --git a/m4-intelligence/src/index.js b/m4-intelligence/src/index.js
+index 71b3f49..726ddb6 100644
+--- a/m4-intelligence/src/index.js
++++ b/m4-intelligence/src/index.js
+@@ -1,5 +1,6 @@
+ export * from "./regime.js";
+ export * from "./forecast.js";
++export * from "./probabilistic.js";
+ export * from "./calibration.js";
+ export * from "./disagreement.js";
+ export * from "./microstructure.js";
+diff --git a/m4-intelligence/src/probabilistic.js b/m4-intelligence/src/probabilistic.js
+new file mode 100644
+index 0000000..bc518a6
+--- /dev/null
++++ b/m4-intelligence/src/probabilistic.js
+@@ -0,0 +1,73 @@
++import { validateForecast } from "./forecast.js";
++
++export const SUPPORTED_FORECAST_TARGETS = Object.freeze({
++  SPY_PRICE_ABOVE_REFERENCE_AT: "SPY_PRICE_ABOVE_REFERENCE_AT",
++  SPY_PRICE_BELOW_REFERENCE_AT: "SPY_PRICE_BELOW_REFERENCE_AT"
++});
++
++function requireText(value, name) {
++  if (typeof value !== "string" || !value.trim()) throw new TypeError(`${name} is required`);
++  return value.trim();
++}
++
++function requireFinite(value, name) {
++  const n = Number(value);
++  if (!Number.isFinite(n)) throw new TypeError(`${name} must be finite`);
++  return n;
++}
++
++function iso(value, name) {
++  const d = new Date(value);
++  if (!Number.isFinite(d.getTime())) throw new TypeError(`${name} must be a valid timestamp`);
++  return d.toISOString();
++}
++
++export function validateExplicitForecast(spec) {
++  if (!spec || typeof spec !== "object" || Array.isArray(spec)) throw new TypeError("forecast spec must be an object");
++  const target = requireText(spec.target, "target");
++  if (!Object.values(SUPPORTED_FORECAST_TARGETS).includes(target)) throw new Error(`M4_FORECAST_REFUSED: unsupported target ${target}`);
++  const issuedAt = iso(spec.issued_at, "issued_at");
++  const resolveAt = iso(spec.resolve_at, "resolve_at");
++  if (new Date(resolveAt).getTime() <= new Date(issuedAt).getTime()) throw new Error("M4_FORECAST_REFUSED: resolve_at must be after issued_at");
++  const symbol = requireText(spec.symbol ?? "SPY", "symbol").toUpperCase();
++  if (symbol !== "SPY") throw new Error("M4_FORECAST_REFUSED: only SPY is supported in this phase");
++  const referencePrice = requireFinite(spec.reference_price, "reference_price");
++  if (referencePrice <= 0) throw new RangeError("reference_price must be > 0");
++  const base = validateForecast({
++    agent: requireText(spec.agent, "agent").toUpperCase(),
++    target,
++    horizon: requireText(spec.horizon, "horizon"),
++    probability: requireFinite(spec.probability, "probability")
++  });
++  return {
++    ...base,
++    symbol,
++    reference_price: referencePrice,
++    issued_at: issuedAt,
++    resolve_at: resolveAt,
++    provenance: requireText(spec.provenance ?? "EXPLICIT", "provenance")
++  };
++}
++
++export function resolveExplicitForecast(forecast, observation) {
++  const f = validateExplicitForecast(forecast);
++  if (!observation || typeof observation !== "object" || Array.isArray(observation)) throw new TypeError("observation must be an object");
++  const symbol = requireText(observation.symbol, "observation.symbol").toUpperCase();
++  if (symbol !== f.symbol) throw new Error("M4_FORECAST_REFUSED: observation symbol mismatch");
++  const observedAt = iso(observation.observed_at, "observation.observed_at");
++  if (new Date(observedAt).getTime() < new Date(f.resolve_at).getTime()) throw new Error("M4_FORECAST_NOT_DUE: observation precedes resolve_at");
++  const price = requireFinite(observation.price, "observation.price");
++  if (price <= 0) throw new RangeError("observation.price must be > 0");
++  let outcome;
++  if (f.target === SUPPORTED_FORECAST_TARGETS.SPY_PRICE_ABOVE_REFERENCE_AT) outcome = price > f.reference_price ? 1 : 0;
++  else if (f.target === SUPPORTED_FORECAST_TARGETS.SPY_PRICE_BELOW_REFERENCE_AT) outcome = price < f.reference_price ? 1 : 0;
++  else throw new Error(`M4_FORECAST_REFUSED: unsupported target ${f.target}`);
++  return {
++    outcome,
++    observed_at: observedAt,
++    observed_price: price,
++    reference_price: f.reference_price,
++    target: f.target,
++    symbol: f.symbol
++  };
++}
+diff --git a/m4-intelligence/test/15-probabilistic-history.test.js b/m4-intelligence/test/15-probabilistic-history.test.js
+new file mode 100644
+index 0000000..2875e61
+--- /dev/null
++++ b/m4-intelligence/test/15-probabilistic-history.test.js
+@@ -0,0 +1,104 @@
++import test from "node:test";
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
++import {
++  appendExplicitForecast,
++  appendLedgerEntry,
++  appendMarketObservation,
++  historySummary,
++  loadForecastHistory,
++  resolveDueForecasts
++} from "../src/history.js";
++import { calibrationByAgent } from "../src/calibration.js";
++import { resolveExplicitForecast, validateExplicitForecast } from "../src/probabilistic.js";
++
++const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "m4-probability-"));
++const seedCycle = (dir, recordId = "r1") => appendLedgerEntry(dir, "cycles", {
++  dedupe_key: recordId,
++  recorded_at: "2026-10-01T15:00:00Z",
++  payload: { record_id: recordId, mode: "SHADOW_RESEARCH_ONLY" }
++});
++
++const base = {
++  agent: "ASTRA",
++  target: "SPY_PRICE_ABOVE_REFERENCE_AT",
++  horizon: "1D",
++  probability: 0.62,
++  symbol: "SPY",
++  reference_price: 770,
++  issued_at: "2026-10-01T15:00:00Z",
++  resolve_at: "2026-10-02T20:00:00Z",
++  provenance: "EXPLICIT_AGENT_FORECAST"
++};
++
++test("explicit forecasts require declared probabilities and resolution semantics", () => {
++  const f = validateExplicitForecast(base);
++  assert.equal(f.probability, 0.62);
++  assert.equal(f.symbol, "SPY");
++  assert.throws(() => validateExplicitForecast({ ...base, probability: undefined }), /finite/);
++  assert.throws(() => validateExplicitForecast({ ...base, resolve_at: base.issued_at }), /must be after/);
++});
++
++test("forecast resolution is deterministic from a timestamped SPY observation", () => {
++  const resolved = resolveExplicitForecast(base, { symbol: "SPY", price: 772.5, observed_at: "2026-10-02T20:00:00Z" });
++  assert.equal(resolved.outcome, 1);
++  assert.equal(resolved.observed_price, 772.5);
++  assert.throws(() => resolveExplicitForecast(base, { symbol: "SPY", price: 772.5, observed_at: "2026-10-02T19:59:59Z" }), /NOT_DUE/);
++});
++
++test("forecast issuance is bound to an existing research cycle and is idempotent", () => {
++  const dir = temp();
++  seedCycle(dir);
++  const a = appendExplicitForecast(dir, { record_id: "r1", ...base });
++  const b = appendExplicitForecast(dir, { record_id: "r1", ...base });
++  assert.equal(a.appended, true);
++  assert.equal(b.appended, false);
++  assert.equal(a.forecast_id, b.forecast_id);
++  assert.equal(historySummary(dir).forecasts, 1);
++  assert.throws(() => appendExplicitForecast(dir, { record_id: "missing", ...base }), /unknown record_id/);
++});
++
++test("due forecasts resolve only from observations at or after resolve_at within lag window", () => {
++  const dir = temp();
++  seedCycle(dir);
++  const issued = appendExplicitForecast(dir, { record_id: "r1", ...base });
++  appendMarketObservation(dir, { symbol: "SPY", price: 769, observed_at: "2026-10-02T19:59:00Z" });
++  let out = resolveDueForecasts(dir, { as_of: "2026-10-02T20:05:00Z", max_observation_lag_minutes: 10 });
++  assert.equal(out.resolved.length, 0);
++  assert.equal(out.pending[0].status, "AWAITING_OBSERVATION");
++  appendMarketObservation(dir, { symbol: "SPY", price: 771, observed_at: "2026-10-02T20:03:00Z" });
++  out = resolveDueForecasts(dir, { as_of: "2026-10-02T20:05:00Z", max_observation_lag_minutes: 10 });
++  assert.equal(out.resolved.length, 1);
++  assert.equal(out.resolved[0].forecast_id, issued.forecast_id);
++  assert.equal(out.resolved[0].outcome, 1);
++  assert.equal(historySummary(dir)["forecast-outcomes"], 1);
++});
++
++test("resolved explicit forecasts feed calibration without converting confidence scores", () => {
++  const dir = temp();
++  seedCycle(dir);
++  appendExplicitForecast(dir, { record_id: "r1", ...base });
++  appendMarketObservation(dir, { symbol: "SPY", price: 771, observed_at: "2026-10-02T20:00:00Z" });
++  resolveDueForecasts(dir, { as_of: "2026-10-02T20:00:00Z" });
++  const hist = loadForecastHistory(dir);
++  assert.equal(hist.length, 1);
++  assert.equal(hist[0].forecast.probability, 0.62);
++  const report = calibrationByAgent(hist);
++  assert.equal(report.ASTRA.n, 1);
++  assert.equal(report.ASTRA.mean_brier, 0.1444);
++});
++
++test("history summary exposes market observations and forecast outcomes", () => {
++  const dir = temp();
++  seedCycle(dir);
++  appendExplicitForecast(dir, { record_id: "r1", ...base });
++  appendMarketObservation(dir, { symbol: "SPY", price: 771, observed_at: "2026-10-02T20:00:00Z" });
++  resolveDueForecasts(dir, { as_of: "2026-10-02T20:00:00Z" });
++  const s = historySummary(dir);
++  assert.equal(s.cycles, 1);
++  assert.equal(s.forecasts, 1);
++  assert.equal(s["market-observations"], 1);
++  assert.equal(s["forecast-outcomes"], 1);
++});

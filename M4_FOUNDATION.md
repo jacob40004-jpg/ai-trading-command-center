@@ -24,3 +24,4 @@ No network calls, no broker writes, no Trade Gate override, and no profitability
 This is the data/scoring foundation required before wiring Grok/Dot/news feeds or allowing any adaptive influence in the live decision loop.
 
 12. purged walk-forward out-of-sample evaluation and research-stage promotion checks
+node m4-intelligence/bin/calibration-feedback.mjs ~/.trading-os/m4-history | jq '.agents | to_entries[0]'
